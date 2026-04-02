@@ -8,6 +8,8 @@ import payoutRouter from "./payout";
 import contractsRouter from "./contracts";
 import transactionsRouter from "./transactions";
 import dashboardRouter from "./dashboard";
+import agoraRouter from "./agora";
+import stripeRouter from "./stripe";
 
 const router: IRouter = Router();
 
@@ -20,5 +22,7 @@ router.use("/payout", payoutRouter);
 router.use("/contracts", contractsRouter);
 router.use("/transactions", transactionsRouter);
 router.use("/dashboard", dashboardRouter);
+router.use("/agora", agoraRouter);
+router.use("/stripe", stripeRouter);
 
 export default router;

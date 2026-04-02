@@ -1,27 +1,26 @@
 import { useAuth } from "@/lib/auth";
-import { 
-  useGetMe, 
-  useGetDashboardSummary, 
-  useSpinWheel, 
-  useGetTriviaQuestion, 
-  useAnswerTrivia, 
-  useGetCurrentJackpot, 
-  useEnterJackpot, 
-  useDrawJackpot, 
+import {
+  useGetMe,
+  useGetDashboardSummary,
+  useSpinWheel,
+  useGetTriviaQuestion,
+  useAnswerTrivia,
+  useGetCurrentJackpot,
+  useEnterJackpot,
+  useDrawJackpot,
   useRollDice,
-  getGetTriviaQuestionQueryKey,
   getGetMeQueryKey,
   getGetDashboardSummaryQueryKey,
   getGetCurrentJackpotQueryKey
 } from "@workspace/api-client-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
-import { useEffect, useRef, useState } from "react";
-import { Gem, Trophy, PlayCircle, Video, Activity, Dice1, RotateCw, Ticket, HelpCircle } from "lucide-react";
+import { useEffect, useRef, useState, useCallback } from "react";
+import { Gem, Video, Activity, Dice1, RotateCw, Ticket, HelpCircle, Radio } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import { useQueryClient } from "@tanstack/react-query";
-import { Progress } from "@/components/ui/progress";
 import { Input } from "@/components/ui/input";
+import AgoraRTC, { type IAgoraRTCClient, type ICameraVideoTrack, type IMicrophoneAudioTrack } from "agora-rtc-sdk-ng";
 
 export default function LiveRoom() {
   const { userId } = useAuth();
