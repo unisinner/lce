@@ -1,0 +1,31 @@
+kind = "web"
+previewPath = "/"
+title = "LiveCashEmpire"
+version = "1.0.0"
+id = "artifacts/live-cash-empire"
+router = "path"
+
+[[integratedSkills]]
+name = "react-vite"
+version = "1.0.0"
+
+[[services]]
+name = "web"
+paths = [ "/" ]
+localPort = 19824
+
+[services.development]
+run = "pnpm --filter @workspace/live-cash-empire run dev"
+
+[services.production]
+build = [ "pnpm", "--filter", "@workspace/live-cash-empire", "run", "build" ]
+publicDir = "artifacts/live-cash-empire/dist/public"
+serve = "static"
+
+[[services.production.rewrites]]
+from = "/*"
+to = "/index.html"
+
+[services.env]
+PORT = "19824"
+BASE_PATH = "/"

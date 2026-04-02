@@ -1,0 +1,75 @@
+import { Switch, Route, Router as WouterRouter } from "wouter";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { Toaster } from "@/components/ui/toaster";
+import { TooltipProvider } from "@/components/ui/tooltip";
+import { setAuthTokenGetter } from "@workspace/api-client-react";
+import NotFound from "@/pages/not-found";
+
+import Login from "@/pages/login";
+import Signup from "@/pages/signup";
+import Dashboard from "@/pages/dashboard";
+import LiveRoom from "@/pages/live";
+import Wallet from "@/pages/wallet";
+import Leaderboard from "@/pages/leaderboard";
+import Contract from "@/pages/contract";
+import { AuthGuard } from "@/lib/auth";
+import { Layout } from "@/components/layout";
+
+// Set up auth token getter for customFetch
+setAuthTokenGetter(() => {
+  return localStorage.getItem("lce_token");
+});
+
+const queryClient = new QueryClient({
+  defaultOptions: {
+    queries: {
+      retry: 1,
+      refetchOnWindowFocus: false,
+    },
+  },
+});
+
+function Router() {
+  return (
+    <Switch>
+      <Route path="/" component={Login} />
+      <Route path="/signup" component={Signup} />
+      
+      {/* Protected Routes */}
+      <Route path="/dashboard">
+        <AuthGuard><Layout><Dashboard /></Layout></AuthGuard>
+      </Route>
+      <Route path="/live">
+        <AuthGuard><Layout><LiveRoom /></Layout></AuthGuard>
+      </Route>
+      <Route path="/wallet">
+        <AuthGuard><Layout><Wallet /></Layout></AuthGuard>
+      </Route>
+      <Route path="/leaderboard">
+        <AuthGuard><Layout><Leaderboard /></Layout></AuthGuard>
+      </Route>
+      <Route path="/contract">
+        <AuthGuard><Layout><Contract /></Layout></AuthGuard>
+      </Route>
+
+      <Route component={NotFound} />
+    </Switch>
+  );
+}
+
+function App() {
+  return (
+    <QueryClientProvider client={queryClient}>
+      <TooltipProvider>
+        <WouterRouter base={import.meta.env.BASE_URL.replace(/\/$/, "")}>
+          <div className="dark min-h-[100dvh] bg-background text-foreground font-sans">
+            <Router />
+          </div>
+        </WouterRouter>
+        <Toaster />
+      </TooltipProvider>
+    </QueryClientProvider>
+  );
+}
+
+export default App;

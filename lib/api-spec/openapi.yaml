@@ -1,22 +1,35 @@
 openapi: 3.1.0
 info:
-  # Do not change the title, if the title changes, the import paths will be broken
   title: Api
   version: 0.1.0
-  description: API specification
+  description: LiveCashEmpire API specification
 servers:
   - url: /api
     description: Base API path
 tags:
   - name: health
     description: Health operations
+  - name: auth
+    description: Authentication
+  - name: users
+    description: User management
+  - name: games
+    description: Game routes
+  - name: leaderboard
+    description: Leaderboard
+  - name: payout
+    description: Payout tiers
+  - name: contracts
+    description: Streamer contracts
+  - name: transactions
+    description: Transaction history
+
 paths:
   /healthz:
     get:
       operationId: healthCheck
       tags: [health]
       summary: Health check
-      description: Returns server health status
       responses:
         "200":
           description: Healthy
@@ -24,6 +37,398 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/HealthStatus"
+
+  /auth/register:
+    post:
+      operationId: register
+      tags: [auth]
+      summary: Register a new user
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RegisterBody"
+      responses:
+        "201":
+          description: User created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AuthResponse"
+        "400":
+          description: Bad request
+
+  /auth/login:
+    post:
+      operationId: login
+      tags: [auth]
+      summary: Login
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/LoginBody"
+      responses:
+        "200":
+          description: Logged in
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AuthResponse"
+        "401":
+          description: Unauthorized
+
+  /auth/logout:
+    post:
+      operationId: logout
+      tags: [auth]
+      summary: Logout
+      responses:
+        "200":
+          description: Logged out
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MessageResponse"
+
+  /auth/me:
+    get:
+      operationId: getMe
+      tags: [auth]
+      summary: Get current user
+      responses:
+        "200":
+          description: Current user
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/User"
+        "401":
+          description: Unauthorized
+
+  /users/{userId}:
+    get:
+      operationId: getUser
+      tags: [users]
+      summary: Get user by ID
+      parameters:
+        - name: userId
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: User found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/User"
+        "404":
+          description: Not found
+
+  /users/{userId}/diamonds:
+    patch:
+      operationId: updateDiamonds
+      tags: [users]
+      summary: Update user diamond balance
+      parameters:
+        - name: userId
+          in: path
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateDiamondsBody"
+      responses:
+        "200":
+          description: Updated
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/User"
+
+  /games/spin:
+    post:
+      operationId: spinWheel
+      tags: [games]
+      summary: Spin the wheel
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SpinBody"
+      responses:
+        "200":
+          description: Spin result
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SpinResult"
+        "400":
+          description: Not enough diamonds
+
+  /games/trivia/question:
+    get:
+      operationId: getTriviaQuestion
+      tags: [games]
+      summary: Get a trivia question
+      responses:
+        "200":
+          description: Trivia question
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TriviaQuestion"
+
+  /games/trivia/answer:
+    post:
+      operationId: answerTrivia
+      tags: [games]
+      summary: Submit trivia answer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/TriviaAnswerBody"
+      responses:
+        "200":
+          description: Answer result
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TriviaResult"
+
+  /games/jackpot/enter:
+    post:
+      operationId: enterJackpot
+      tags: [games]
+      summary: Enter the jackpot pool
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/JackpotEntryBody"
+      responses:
+        "200":
+          description: Entered jackpot
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MessageResponse"
+        "400":
+          description: Not enough diamonds
+
+  /games/jackpot/draw:
+    post:
+      operationId: drawJackpot
+      tags: [games]
+      summary: Draw a jackpot winner
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/DrawJackpotBody"
+      responses:
+        "200":
+          description: Winner drawn
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/JackpotResult"
+
+  /games/jackpot/current:
+    get:
+      operationId: getCurrentJackpot
+      tags: [games]
+      summary: Get current jackpot pool info
+      responses:
+        "200":
+          description: Jackpot info
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/JackpotInfo"
+
+  /games/dice:
+    post:
+      operationId: rollDice
+      tags: [games]
+      summary: Roll the dice
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/DiceBody"
+      responses:
+        "200":
+          description: Dice result
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DiceResult"
+        "400":
+          description: Not enough diamonds
+
+  /leaderboard:
+    get:
+      operationId: getLeaderboard
+      tags: [leaderboard]
+      summary: Get top leaderboard entries
+      responses:
+        "200":
+          description: Leaderboard
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/LeaderboardEntry"
+
+  /leaderboard/user/{userId}:
+    get:
+      operationId: getUserRank
+      tags: [leaderboard]
+      summary: Get user's rank and score
+      parameters:
+        - name: userId
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: User rank
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UserRank"
+
+  /payout/calculate:
+    post:
+      operationId: calculatePayout
+      tags: [payout]
+      summary: Calculate payout tier and cash amount
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PayoutCalculateBody"
+      responses:
+        "200":
+          description: Payout info
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PayoutInfo"
+
+  /payout/tiers:
+    get:
+      operationId: getPayoutTiers
+      tags: [payout]
+      summary: Get all payout tiers
+      responses:
+        "200":
+          description: All tiers
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/PayoutTier"
+
+  /contracts/sign:
+    post:
+      operationId: signContract
+      tags: [contracts]
+      summary: Sign a 1-year streamer contract
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SignContractBody"
+      responses:
+        "201":
+          description: Contract signed
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Contract"
+
+  /contracts/user/{userId}:
+    get:
+      operationId: getUserContract
+      tags: [contracts]
+      summary: Get user's active contract
+      parameters:
+        - name: userId
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Contract
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Contract"
+        "404":
+          description: No active contract
+
+  /transactions/user/{userId}:
+    get:
+      operationId: getUserTransactions
+      tags: [transactions]
+      summary: Get user's transaction history
+      parameters:
+        - name: userId
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Transaction list
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Transaction"
+
+  /dashboard/summary/{userId}:
+    get:
+      operationId: getDashboardSummary
+      tags: [users]
+      summary: Get dashboard summary for a user
+      parameters:
+        - name: userId
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Summary stats
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DashboardSummary"
+
 components:
   schemas:
     HealthStatus:
@@ -34,3 +439,379 @@ components:
       required:
         - status
 
+    MessageResponse:
+      type: object
+      properties:
+        message:
+          type: string
+      required:
+        - message
+
+    RegisterBody:
+      type: object
+      properties:
+        username:
+          type: string
+        password:
+          type: string
+      required:
+        - username
+        - password
+
+    LoginBody:
+      type: object
+      properties:
+        username:
+          type: string
+        password:
+          type: string
+      required:
+        - username
+        - password
+
+    AuthResponse:
+      type: object
+      properties:
+        user:
+          $ref: "#/components/schemas/User"
+        token:
+          type: string
+      required:
+        - user
+        - token
+
+    User:
+      type: object
+      properties:
+        id:
+          type: integer
+        username:
+          type: string
+        diamonds:
+          type: integer
+        balance:
+          type: integer
+        agencyId:
+          type: ["integer", "null"]
+        stripeAccountId:
+          type: string
+      required:
+        - id
+        - username
+        - diamonds
+        - balance
+        - stripeAccountId
+
+    UpdateDiamondsBody:
+      type: object
+      properties:
+        diamonds:
+          type: integer
+      required:
+        - diamonds
+
+    SpinBody:
+      type: object
+      properties:
+        userId:
+          type: integer
+        cost:
+          type: integer
+      required:
+        - userId
+        - cost
+
+    SpinResult:
+      type: object
+      properties:
+        success:
+          type: boolean
+        prize:
+          type: integer
+        newBalance:
+          type: integer
+      required:
+        - success
+        - prize
+        - newBalance
+
+    TriviaQuestion:
+      type: object
+      properties:
+        id:
+          type: integer
+        question:
+          type: string
+        options:
+          type: array
+          items:
+            type: string
+        timeLimit:
+          type: integer
+      required:
+        - id
+        - question
+        - options
+        - timeLimit
+
+    TriviaAnswerBody:
+      type: object
+      properties:
+        userId:
+          type: integer
+        questionId:
+          type: integer
+        answer:
+          type: string
+      required:
+        - userId
+        - questionId
+        - answer
+
+    TriviaResult:
+      type: object
+      properties:
+        correct:
+          type: boolean
+        reward:
+          type: integer
+        newBalance:
+          type: integer
+      required:
+        - correct
+        - reward
+        - newBalance
+
+    JackpotEntryBody:
+      type: object
+      properties:
+        userId:
+          type: integer
+        entryDiamonds:
+          type: integer
+      required:
+        - userId
+        - entryDiamonds
+
+    DrawJackpotBody:
+      type: object
+      properties:
+        jackpotId:
+          type: integer
+      required:
+        - jackpotId
+
+    JackpotResult:
+      type: object
+      properties:
+        winnerId:
+          type: integer
+        winnerUsername:
+          type: string
+        prize:
+          type: integer
+      required:
+        - winnerId
+        - winnerUsername
+        - prize
+
+    JackpotInfo:
+      type: object
+      properties:
+        id:
+          type: integer
+        totalPool:
+          type: integer
+        entrantCount:
+          type: integer
+        entryDiamonds:
+          type: integer
+      required:
+        - id
+        - totalPool
+        - entrantCount
+        - entryDiamonds
+
+    DiceBody:
+      type: object
+      properties:
+        userId:
+          type: integer
+        bet:
+          type: integer
+        guess:
+          type: integer
+      required:
+        - userId
+        - bet
+        - guess
+
+    DiceResult:
+      type: object
+      properties:
+        rolled:
+          type: integer
+        won:
+          type: boolean
+        reward:
+          type: integer
+        newBalance:
+          type: integer
+      required:
+        - rolled
+        - won
+        - reward
+        - newBalance
+
+    LeaderboardEntry:
+      type: object
+      properties:
+        rank:
+          type: integer
+        userId:
+          type: integer
+        username:
+          type: string
+        score:
+          type: integer
+        diamonds:
+          type: integer
+      required:
+        - rank
+        - userId
+        - username
+        - score
+        - diamonds
+
+    UserRank:
+      type: object
+      properties:
+        rank:
+          type: integer
+        score:
+          type: integer
+        userId:
+          type: integer
+      required:
+        - rank
+        - score
+        - userId
+
+    PayoutCalculateBody:
+      type: object
+      properties:
+        userId:
+          type: integer
+      required:
+        - userId
+
+    PayoutInfo:
+      type: object
+      properties:
+        tier:
+          type: string
+        rate:
+          type: number
+        cashAmount:
+          type: integer
+        bonusDiamonds:
+          type: integer
+        diamonds:
+          type: integer
+      required:
+        - tier
+        - rate
+        - cashAmount
+        - bonusDiamonds
+        - diamonds
+
+    PayoutTier:
+      type: object
+      properties:
+        name:
+          type: string
+        minDiamonds:
+          type: integer
+        rate:
+          type: number
+        bonus:
+          type: number
+        description:
+          type: string
+      required:
+        - name
+        - minDiamonds
+        - rate
+        - bonus
+        - description
+
+    SignContractBody:
+      type: object
+      properties:
+        userId:
+          type: integer
+      required:
+        - userId
+
+    Contract:
+      type: object
+      properties:
+        id:
+          type: integer
+        userId:
+          type: integer
+        startDate:
+          type: string
+        endDate:
+          type: string
+        signed:
+          type: boolean
+      required:
+        - id
+        - userId
+        - startDate
+        - endDate
+        - signed
+
+    Transaction:
+      type: object
+      properties:
+        id:
+          type: integer
+        userId:
+          type: integer
+        diamondsChange:
+          type: integer
+        description:
+          type: string
+        timestamp:
+          type: string
+      required:
+        - id
+        - userId
+        - diamondsChange
+        - description
+        - timestamp
+
+    DashboardSummary:
+      type: object
+      properties:
+        totalDiamonds:
+          type: integer
+        totalEarned:
+          type: integer
+        totalSpent:
+          type: integer
+        currentTier:
+          type: string
+        gamesPlayed:
+          type: integer
+        rank:
+          type: integer
+      required:
+        - totalDiamonds
+        - totalEarned
+        - totalSpent
+        - currentTier
+        - gamesPlayed
+        - rank

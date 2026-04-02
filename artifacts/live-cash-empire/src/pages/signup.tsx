@@ -1,0 +1,125 @@
+import { useForm } from "react-hook-form";
+import { z } from "zod";
+import { zodResolver } from "@hookform/resolvers/zod";
+import { useRegister } from "@workspace/api-client-react";
+import { useAuth } from "@/lib/auth";
+import { useLocation, Link } from "wouter";
+import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
+import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "@/components/ui/form";
+import { Input } from "@/components/ui/input";
+import { Button } from "@/components/ui/button";
+import { Gem } from "lucide-react";
+import { useToast } from "@/hooks/use-toast";
+
+const signupSchema = z.object({
+  username: z.string().min(3, "Username must be at least 3 characters"),
+  password: z.string().min(6, "Password must be at least 6 characters"),
+});
+
+type SignupFormValues = z.infer<typeof signupSchema>;
+
+export default function Signup() {
+  const [, setLocation] = useLocation();
+  const { login: setAuth } = useAuth();
+  const { toast } = useToast();
+  
+  const form = useForm<SignupFormValues>({
+    resolver: zodResolver(signupSchema),
+    defaultValues: {
+      username: "",
+      password: "",
+    },
+  });
+
+  const registerMutation = useRegister();
+
+  const onSubmit = async (data: SignupFormValues) => {
+    try {
+      const res = await registerMutation.mutateAsync({ data });
+      setAuth(res.token, res.user.id);
+      toast({
+        title: "Account Created",
+        description: "Welcome to Live Cash Empire.",
+      });
+      setLocation("/dashboard");
+    } catch (error: any) {
+      toast({
+        variant: "destructive",
+        title: "Registration Failed",
+        description: error?.message || "Could not create account",
+      });
+    }
+  };
+
+  return (
+    <div className="min-h-[100dvh] flex items-center justify-center bg-background relative overflow-hidden">
+      {/* Background effects */}
+      <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[800px] h-[800px] bg-secondary/20 blur-[120px] rounded-full pointer-events-none" />
+      
+      <div className="w-full max-w-md z-10 px-4">
+        <div className="flex flex-col items-center mb-8">
+          <div className="w-16 h-16 rounded-2xl bg-card border border-secondary/30 flex items-center justify-center shadow-[0_0_30px_rgba(255,200,0,0.3)] mb-4">
+            <Gem className="w-10 h-10 text-secondary" />
+          </div>
+          <h1 className="text-3xl font-bold text-glow-secondary tracking-wider text-center">JOIN THE EMPIRE</h1>
+          <p className="text-muted-foreground mt-2">Start earning today.</p>
+        </div>
+
+        <Card className="glass-panel border-secondary/20">
+          <CardHeader>
+            <CardTitle className="text-2xl text-center">Register</CardTitle>
+            <CardDescription className="text-center">Create your streamer profile</CardDescription>
+          </CardHeader>
+          <CardContent>
+            <Form {...form}>
+              <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-6">
+                <FormField
+                  control={form.control}
+                  name="username"
+                  render={({ field }) => (
+                    <FormItem>
+                      <FormLabel>Username</FormLabel>
+                      <FormControl>
+                        <Input placeholder="Choose a username" {...field} className="bg-background/50 border-border focus:border-secondary/50" data-testid="input-signup-username" />
+                      </FormControl>
+                      <FormMessage />
+                    </FormItem>
+                  )}
+                />
+                <FormField
+                  control={form.control}
+                  name="password"
+                  render={({ field }) => (
+                    <FormItem>
+                      <FormLabel>Password</FormLabel>
+                      <FormControl>
+                        <Input type="password" placeholder="Create a password" {...field} className="bg-background/50 border-border focus:border-secondary/50" data-testid="input-signup-password" />
+                      </FormControl>
+                      <FormMessage />
+                    </FormItem>
+                  )}
+                />
+                <Button 
+                  type="submit" 
+                  className="w-full bg-secondary hover:bg-secondary/90 text-secondary-foreground font-bold text-lg h-12 shadow-[0_0_20px_rgba(255,200,0,0.4)] transition-all hover:shadow-[0_0_30px_rgba(255,200,0,0.6)]"
+                  disabled={registerMutation.isPending}
+                  data-testid="button-signup-submit"
+                >
+                  {registerMutation.isPending ? "Creating Profile..." : "BECOME A STREAMER"}
+                </Button>
+              </form>
+            </Form>
+          </CardContent>
+          <CardFooter className="justify-center border-t border-border/50 pt-6">
+            <p className="text-muted-foreground text-sm">
+              Already have an account?{" "}
+              <Link href="/" className="text-secondary hover:text-secondary/80 font-medium underline underline-offset-4" data-testid="link-login">
+                Sign in
+              </Link>
+            </p>
+          </CardFooter>
+        </Card>
+      </div>
+    </div>
+  );
+}
