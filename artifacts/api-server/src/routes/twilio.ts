@@ -2,11 +2,9 @@ import { Router, type IRouter } from "express";
 import { db } from "@workspace/db";
 import { usersTable } from "@workspace/db/schema";
 import { eq } from "drizzle-orm";
-import { sendSms } from "../services/twilio";
+import { sendVerificationCode, checkVerificationCode, sendSms } from "../services/twilio";
 
 const router: IRouter = Router();
-
-const otpStore = new Map<number, { code: string; expires: number }>();
 
 router.post("/save-phone", async (req, res) => {
   const { userId, phone } = req.body;
@@ -21,35 +19,38 @@ router.post("/save-phone", async (req, res) => {
     return;
   }
 
-  await db.update(usersTable).set({ phone: cleaned }).where(eq(usersTable.id, userId));
+  await db.update(usersTable).set({ phone: cleaned }).where(eq(usersTable.id, Number(userId)));
 
-  const code = String(Math.floor(100000 + Math.random() * 900000));
-  otpStore.set(userId, { code, expires: Date.now() + 10 * 60 * 1000 });
+  const result = await sendVerificationCode(cleaned);
+  if (!result.success) {
+    res.status(500).json({ error: result.error || "Failed to send verification code" });
+    return;
+  }
 
-  await sendSms(cleaned, `Your LiveCashEmpire verification code is: ${code}. It expires in 10 minutes.`);
-
-  res.json({ success: true, message: "Verification code sent." });
+  res.json({ success: true, message: "Verification code sent via Twilio Verify." });
 });
 
 router.post("/verify-phone", async (req, res) => {
-  const { userId, code } = req.body;
+  const { userId, phone, code } = req.body;
   if (!userId || !code) {
     res.status(400).json({ error: "userId and code required" });
     return;
   }
 
-  const entry = otpStore.get(Number(userId));
-  if (!entry || Date.now() > entry.expires) {
-    res.status(400).json({ error: "Code expired or not found. Request a new one." });
+  const [user] = await db.select().from(usersTable).where(eq(usersTable.id, Number(userId))).limit(1);
+  if (!user || !user.phone) {
+    res.status(400).json({ error: "No phone number on file" });
     return;
   }
 
-  if (entry.code !== String(code)) {
-    res.status(400).json({ error: "Invalid verification code." });
+  const phoneToVerify = phone?.trim() || user.phone;
+  const result = await checkVerificationCode(phoneToVerify, String(code));
+
+  if (!result.valid) {
+    res.status(400).json({ error: result.error || "Invalid or expired verification code" });
     return;
   }
 
-  otpStore.delete(Number(userId));
   res.json({ success: true, message: "Phone verified successfully." });
 });
 
@@ -66,9 +67,17 @@ router.post("/test-sms", async (req, res) => {
     return;
   }
 
-  await sendSms(user.phone, `👋 LiveCashEmpire: SMS notifications are ON for ${user.username}! You'll receive jackpot and payout alerts here. 💎`);
+  const sent = await sendSms(
+    user.phone,
+    `👋 LiveCashEmpire: SMS alerts are active for ${user.username}! You'll receive jackpot wins and payout confirmations here. 💎`
+  );
 
-  res.json({ success: true, message: "Test SMS sent to " + user.phone });
+  if (!sent) {
+    res.status(500).json({ error: "Could not send SMS — check TWILIO_PHONE_NUMBER is configured" });
+    return;
+  }
+
+  res.json({ success: true, message: `Test SMS sent to ${user.phone}` });
 });
 
 export default router;
