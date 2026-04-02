@@ -121,6 +121,11 @@ export default function Login() {
             <Link href="/forgot-password" className="text-xs text-muted-foreground hover:text-primary transition-colors underline underline-offset-2">
               Forgot your password?
             </Link>
+            <div className="flex gap-3 text-xs text-muted-foreground">
+              <Link href="/terms" className="hover:text-primary underline underline-offset-2">Terms</Link>
+              <span>·</span>
+              <Link href="/privacy" className="hover:text-primary underline underline-offset-2">Privacy</Link>
+            </div>
           </CardFooter>
         </Card>
       </div>

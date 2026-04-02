@@ -42,10 +42,12 @@ router.post("/connect/create", async (req, res) => {
     await db.update(usersTable).set({ stripeAccountId: accountId }).where(eq(usersTable.id, userId));
   }
 
+  const domain = process.env.REPLIT_DOMAINS?.split(",")[0];
+  const baseUrl = domain ? `https://${domain}` : "http://localhost:3000";
   const accountLink = await stripe.accountLinks.create({
     account: accountId,
-    refresh_url: `${process.env.REPLIT_DOMAINS?.split(",")[0] || "http://localhost"}/wallet`,
-    return_url: `${process.env.REPLIT_DOMAINS?.split(",")[0] || "http://localhost"}/wallet`,
+    refresh_url: `${baseUrl}/wallet?stripe=refresh`,
+    return_url: `${baseUrl}/wallet?stripe=success`,
     type: "account_onboarding",
   });
 

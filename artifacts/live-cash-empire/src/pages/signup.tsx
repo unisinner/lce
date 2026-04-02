@@ -171,12 +171,18 @@ export default function Signup() {
               </form>
             </Form>
           </CardContent>
-          <CardFooter className="justify-center border-t border-border/50 pt-6">
+          <CardFooter className="flex flex-col items-center gap-3 border-t border-border/50 pt-6">
             <p className="text-muted-foreground text-sm">
               Already have an account?{" "}
               <Link href="/" className="text-secondary hover:text-secondary/80 font-medium underline underline-offset-4" data-testid="link-login">
                 Sign in
               </Link>
+            </p>
+            <p className="text-xs text-muted-foreground text-center">
+              By signing up you agree to our{" "}
+              <Link href="/terms" className="hover:text-primary underline underline-offset-2">Terms of Service</Link>
+              {" "}and{" "}
+              <Link href="/privacy" className="hover:text-primary underline underline-offset-2">Privacy Policy</Link>
             </p>
           </CardFooter>
         </Card>

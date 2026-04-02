@@ -78,6 +78,19 @@ export default function WalletPage() {
 
   useEffect(() => { fetchPayouts(); }, [fetchPayouts]);
 
+  // Handle Stripe Connect return/refresh
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    if (params.get("stripe") === "success") {
+      toast({ title: "Stripe Account Connected!", description: "Your bank account is linked. You can now receive payouts.", className: "bg-emerald-500/20 border-emerald-500 text-emerald-300" });
+      window.history.replaceState({}, "", window.location.pathname);
+      refetchUser();
+    } else if (params.get("stripe") === "refresh") {
+      toast({ title: "Stripe Onboarding Incomplete", description: "Please complete your Stripe onboarding to receive payouts.", variant: "destructive" });
+      window.history.replaceState({}, "", window.location.pathname);
+    }
+  }, []);
+
   const hasPendingOrApproved = payouts.some(p => p.status === "pending" || p.status === "approved");
 
   const handleRequestPayout = async () => {

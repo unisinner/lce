@@ -240,11 +240,16 @@ export function Layout({ children }: { children: React.ReactNode }) {
           </Link>
         </nav>
 
-        <div className="p-3 border-t border-border">
+        <div className="p-3 border-t border-border space-y-1">
           <Button variant="ghost" className="w-full justify-start text-muted-foreground hover:text-destructive hover:bg-destructive/10 text-sm"
             onClick={handleLogout} data-testid="button-logout">
             <LogOut className="w-4 h-4 mr-3" />Sign Out
           </Button>
+          <div className="flex gap-3 px-3 pt-1 text-xs text-muted-foreground/60">
+            <a href="/terms" className="hover:text-muted-foreground transition-colors">Terms</a>
+            <span>·</span>
+            <a href="/privacy" className="hover:text-muted-foreground transition-colors">Privacy</a>
+          </div>
         </div>
       </aside>
 
