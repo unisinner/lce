@@ -5,6 +5,7 @@ export const agenciesTable = pgTable("agencies", {
   name: text("name").notNull().unique(),
   ownerId: integer("owner_id").notNull(),
   description: text("description").default(""),
+  logoUrl: text("logo_url").default(""),
   totalDiamonds: integer("total_diamonds").notNull().default(0),
   memberCount: integer("member_count").notNull().default(1),
   status: text("status").notNull().default("pending"),

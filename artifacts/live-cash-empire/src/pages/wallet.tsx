@@ -3,11 +3,12 @@ import { useGetMe, useGetUserTransactions, getGetMeQueryKey, getGetUserTransacti
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Gem, ArrowUpRight, ArrowDownRight, Wallet, DollarSign, Link as LinkIcon, CheckCircle, Phone, Bell, MessageSquare, Calendar, TrendingUp, Lock, AlertCircle } from "lucide-react";
+import { Badge } from "@/components/ui/badge";
+import { Gem, ArrowUpRight, ArrowDownRight, Wallet, DollarSign, Link as LinkIcon, CheckCircle, Phone, Bell, MessageSquare, Calendar, TrendingUp, Lock, AlertCircle, Clock, Banknote, FileText } from "lucide-react";
 import { format } from "date-fns";
 import { useToast } from "@/hooks/use-toast";
 import { useQueryClient } from "@tanstack/react-query";
-import { useState, useMemo } from "react";
+import { useState, useMemo, useEffect, useCallback } from "react";
 
 function getMonthEndInfo() {
   const now = new Date();
@@ -17,6 +18,28 @@ function getMonthEndInfo() {
   const monthName = now.toLocaleDateString("en-US", { month: "long", year: "numeric" });
   return { lastDay, daysLeft, isMonthEnd, monthName };
 }
+
+interface Payout {
+  id: number;
+  diamonds: number;
+  cashAmount: string;
+  status: string;
+  note: string;
+  createdAt: string;
+}
+
+interface PayoutLog {
+  id: number;
+  description: string;
+  amount: string;
+  createdAt: string;
+}
+
+const statusBadge = (status: string) => {
+  if (status === "paid") return <Badge className="bg-emerald-500/20 text-emerald-400 border-emerald-500/30">Paid</Badge>;
+  if (status === "approved") return <Badge className="bg-blue-500/20 text-blue-400 border-blue-500/30">Approved</Badge>;
+  return <Badge variant="outline" className="text-amber-400 border-amber-500/30">Pending</Badge>;
+};
 
 export default function WalletPage() {
   const { userId } = useAuth();
@@ -28,9 +51,11 @@ export default function WalletPage() {
 
   const [connectLoading, setConnectLoading] = useState(false);
   const [payoutLoading, setPayoutLoading] = useState(false);
+  const [payouts, setPayouts] = useState<Payout[]>([]);
+  const [payoutLogs, setPayoutLogs] = useState<PayoutLog[]>([]);
+  const [showLogs, setShowLogs] = useState(false);
 
   const monthInfo = useMemo(() => getMonthEndInfo(), []);
-
   const monthlyDiamonds = (user as any)?.monthlyDiamonds || 0;
   const multiplied = monthlyDiamonds * 3;
   const cashValue = (multiplied * 0.30).toFixed(2);
@@ -41,11 +66,25 @@ export default function WalletPage() {
   const [phoneLoading, setPhoneLoading] = useState(false);
   const [testSmsLoading, setTestSmsLoading] = useState(false);
 
-  const handleMonthlyPayout = async () => {
+  const fetchPayouts = useCallback(async () => {
+    if (!userId) return;
+    const [pr, lr] = await Promise.all([
+      fetch(`/api/payouts/user/${userId}`).then(r => r.json()),
+      fetch(`/api/payouts/logs/${userId}`).then(r => r.json()),
+    ]);
+    setPayouts(Array.isArray(pr) ? pr : []);
+    setPayoutLogs(Array.isArray(lr) ? lr : []);
+  }, [userId]);
+
+  useEffect(() => { fetchPayouts(); }, [fetchPayouts]);
+
+  const hasPendingOrApproved = payouts.some(p => p.status === "pending" || p.status === "approved");
+
+  const handleRequestPayout = async () => {
     if (!userId) return;
     setPayoutLoading(true);
     try {
-      const res = await fetch("/api/stripe/monthly-payout", {
+      const res = await fetch("/api/payouts/request", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ userId }),
@@ -53,14 +92,14 @@ export default function WalletPage() {
       const data = await res.json();
       if (!res.ok) throw new Error(data.error);
       toast({
-        title: "Monthly Payout Processed!",
-        description: `$${data.cashAmount} transferred to your Stripe account. Your monthly diamonds have been reset.`,
+        title: "Payout Request Submitted!",
+        description: `Your request for $${data.cashAmount} is now pending admin review. You'll be notified when it's approved.`,
         className: "bg-emerald-500/20 border-emerald-500 text-emerald-300",
       });
       refetchUser();
-      if (userId) queryClient.invalidateQueries({ queryKey: getGetUserTransactionsQueryKey(userId) });
+      fetchPayouts();
     } catch (err: any) {
-      toast({ title: "Payout Failed", description: err?.message, variant: "destructive" });
+      toast({ title: "Request Failed", description: err?.message, variant: "destructive" });
     } finally {
       setPayoutLoading(false);
     }
@@ -81,9 +120,7 @@ export default function WalletPage() {
       toast({ title: "Code Sent!", description: "Check your phone for the 6-digit verification code." });
     } catch (err: any) {
       toast({ title: "Error", description: err?.message, variant: "destructive" });
-    } finally {
-      setPhoneLoading(false);
-    }
+    } finally { setPhoneLoading(false); }
   };
 
   const handleVerifyOtp = async () => {
@@ -103,9 +140,7 @@ export default function WalletPage() {
       toast({ title: "Phone Verified!", description: "You'll now receive jackpot & payout SMS alerts.", className: "bg-emerald-500/20 border-emerald-500 text-emerald-500" });
     } catch (err: any) {
       toast({ title: "Invalid Code", description: err?.message, variant: "destructive" });
-    } finally {
-      setPhoneLoading(false);
-    }
+    } finally { setPhoneLoading(false); }
   };
 
   const handleTestSms = async () => {
@@ -122,9 +157,7 @@ export default function WalletPage() {
       toast({ title: "Test SMS Sent!", description: data.message, className: "bg-emerald-500/20 border-emerald-500 text-emerald-500" });
     } catch (err: any) {
       toast({ title: "Error", description: err?.message, variant: "destructive" });
-    } finally {
-      setTestSmsLoading(false);
-    }
+    } finally { setTestSmsLoading(false); }
   };
 
   const handleConnectStripe = async () => {
@@ -144,9 +177,7 @@ export default function WalletPage() {
       }
     } catch (err: any) {
       toast({ title: "Stripe Error", description: err?.message || "Could not connect Stripe account", variant: "destructive" });
-    } finally {
-      setConnectLoading(false);
-    }
+    } finally { setConnectLoading(false); }
   };
 
   const hasStripeAccount = !!user?.stripeAccountId;
@@ -159,7 +190,7 @@ export default function WalletPage() {
       </div>
 
       <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-        {/* Balance Card */}
+        {/* Balance + Payout Request */}
         <Card className="glass-panel border-primary/30 md:col-span-2 relative overflow-hidden">
           <div className="absolute -right-20 -top-20 w-64 h-64 bg-primary/10 rounded-full blur-[50px] pointer-events-none" />
           <CardHeader>
@@ -174,7 +205,6 @@ export default function WalletPage() {
               <Gem className="w-10 h-10 text-primary" />
             </div>
 
-            {/* Monthly Cashout Section */}
             <div className="p-5 rounded-xl border border-emerald-500/30 bg-emerald-500/5 space-y-4">
               <div className="flex items-center gap-2">
                 <Calendar className="w-5 h-5 text-emerald-400" />
@@ -201,24 +231,29 @@ export default function WalletPage() {
               </div>
 
               <div className="text-xs text-muted-foreground bg-black/20 rounded-lg p-3">
-                Formula: Monthly Diamonds × 3 × $0.30 = Payout
+                Formula: Monthly Diamonds × 3 × $0.30 = Payout &nbsp;·&nbsp; Admin reviews and approves before transfer
               </div>
 
-              {monthInfo.isMonthEnd ? (
+              {hasPendingOrApproved ? (
+                <div className="flex items-center gap-2 p-3 rounded-lg bg-blue-500/10 border border-blue-500/30 text-sm text-blue-300">
+                  <Clock className="w-4 h-4 flex-shrink-0" />
+                  You have a payout in progress — check the Payout History below.
+                </div>
+              ) : monthInfo.isMonthEnd ? (
                 hasStripeAccount ? (
                   <Button
                     className="w-full bg-emerald-500 hover:bg-emerald-600 text-white font-bold shadow-[0_0_20px_rgba(16,185,129,0.3)]"
-                    onClick={handleMonthlyPayout}
+                    onClick={handleRequestPayout}
                     disabled={payoutLoading || monthlyDiamonds === 0}
                     data-testid="button-monthly-cashout"
                   >
                     <DollarSign className="w-4 h-4 mr-2" />
-                    {payoutLoading ? "Processing..." : `Cash Out $${cashValue} via Stripe`}
+                    {payoutLoading ? "Submitting..." : `Request Payout — $${cashValue}`}
                   </Button>
                 ) : (
                   <div className="flex items-center gap-2 p-3 rounded-lg bg-amber-500/10 border border-amber-500/30 text-sm text-amber-300">
                     <AlertCircle className="w-4 h-4 flex-shrink-0" />
-                    Connect your Stripe account to cash out at month-end.
+                    Connect your Stripe account below to enable cashout.
                   </div>
                 )
               ) : (
@@ -232,7 +267,7 @@ export default function WalletPage() {
           </CardContent>
         </Card>
 
-        {/* Stripe Connect Card */}
+        {/* Stripe Connect */}
         <Card className="glass-panel border-secondary/20">
           <CardHeader>
             <CardTitle>Stripe Connect</CardTitle>
@@ -269,7 +304,64 @@ export default function WalletPage() {
         </Card>
       </div>
 
-      {/* SMS Notifications Card */}
+      {/* Payout History */}
+      {payouts.length > 0 && (
+        <Card className="glass-panel border-white/10">
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2">
+              <Banknote className="w-5 h-5 text-emerald-400" />
+              Payout History
+            </CardTitle>
+            <CardDescription>Track the status of your payout requests</CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-3">
+            {payouts.map(p => (
+              <div key={p.id} className="flex items-center justify-between p-4 rounded-xl border border-white/10 bg-card/50 hover:border-primary/30 transition-all">
+                <div className="space-y-1">
+                  <div className="flex items-center gap-3">
+                    {statusBadge(p.status)}
+                    <span className="font-semibold text-emerald-400">${p.cashAmount}</span>
+                    <span className="text-xs text-muted-foreground">{p.note}</span>
+                  </div>
+                  <p className="text-xs text-muted-foreground">{new Date(p.createdAt).toLocaleString()}</p>
+                </div>
+                <div className="text-right">
+                  <p className="text-sm font-medium flex items-center gap-1">
+                    <Gem className="w-3 h-3 text-primary" /> {p.diamonds.toLocaleString()}
+                  </p>
+                  <p className="text-xs text-muted-foreground">monthly diamonds</p>
+                </div>
+              </div>
+            ))}
+            {payoutLogs.length > 0 && (
+              <div className="mt-2">
+                <button
+                  className="text-xs text-muted-foreground underline flex items-center gap-1"
+                  onClick={() => setShowLogs(l => !l)}
+                >
+                  <FileText className="w-3 h-3" />
+                  {showLogs ? "Hide" : "Show"} audit log ({payoutLogs.length} entries)
+                </button>
+                {showLogs && (
+                  <div className="mt-3 space-y-2">
+                    {payoutLogs.map(log => (
+                      <div key={log.id} className="flex items-center justify-between text-xs p-3 rounded-lg bg-black/30 border border-white/5">
+                        <span className="text-muted-foreground">{log.description}</span>
+                        <div className="text-right flex-shrink-0 ml-4">
+                          <span className="text-emerald-400 font-mono">${log.amount}</span>
+                          <p className="text-muted-foreground/60">{new Date(log.createdAt).toLocaleString()}</p>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
+          </CardContent>
+        </Card>
+      )}
+
+      {/* SMS Notifications */}
       <Card className="glass-panel border-primary/20">
         <CardHeader>
           <CardTitle className="flex items-center gap-2">

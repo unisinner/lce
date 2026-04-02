@@ -15,6 +15,7 @@ import chatRouter from "./chat";
 import agenciesRouter from "./agencies";
 import liveSessionsRouter from "./live_sessions";
 import diamondsRouter from "./diamonds";
+import payoutsRouter from "./payouts";
 
 const router: IRouter = Router();
 
@@ -34,5 +35,6 @@ router.use("/chat", chatRouter);
 router.use("/agencies", agenciesRouter);
 router.use("/live-sessions", liveSessionsRouter);
 router.use("/diamonds", diamondsRouter);
+router.use("/payouts", payoutsRouter);
 
 export default router;
