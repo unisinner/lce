@@ -1,0 +1,8 @@
+uploads = []
+generated = []
+
+[[outputs]]
+id = "YdU1r-WJAdHBAbJ24qSyT"
+uri = "file://qr_livecashempire.png"
+type = "image"
+title = "LiveCashEmpire QR Code"
