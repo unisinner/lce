@@ -6,3 +6,9 @@ id = "YdU1r-WJAdHBAbJ24qSyT"
 uri = "file://qr_livecashempire.png"
 type = "image"
 title = "LiveCashEmpire QR Code"
+
+[[outputs]]
+id = "9ju0BU6G3cRCAoJfgazT6"
+uri = "file://screenshots/livecashempire_qr.png"
+type = "image"
+title = "LiveCashEmpire QR Code"
