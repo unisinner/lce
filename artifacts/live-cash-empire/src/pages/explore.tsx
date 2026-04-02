@@ -224,7 +224,7 @@ export default function ExplorePage() {
               </h2>
               <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
                 {topStreams.map(s => (
-                  <div key={s.id} onClick={() => setLocation("/live")}
+                  <div key={s.id} onClick={() => setLocation(`/watch/${s.channelName}`)}
                     className="relative h-24 rounded-2xl overflow-hidden cursor-pointer group border border-white/8 hover:border-primary/40 transition-all">
                     <div className={`absolute inset-0 bg-gradient-to-r ${getGradient(s.levelLabel)}`} />
                     <div className="absolute inset-0 bg-black/30 group-hover:bg-black/40 transition-colors flex items-center gap-4 px-4">
@@ -267,7 +267,7 @@ export default function ExplorePage() {
               <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
                 {filtered.map(stream => (
                   <StreamCard key={stream.id} stream={stream}
-                    onWatch={() => setLocation("/live")}
+                    onWatch={() => setLocation(`/watch/${stream.channelName}`)}
                     onProfile={() => setLocation(`/profile/${stream.username}`)}
                   />
                 ))}

@@ -485,12 +485,14 @@ export default function LiveRoom() {
         </div>
       </div>
 
-      <div className="flex-1 grid grid-cols-1 lg:grid-cols-3 gap-4 overflow-hidden min-h-0">
+      {/* Mobile-first: flex column on phone, side-by-side on desktop */}
+      <div className="flex-1 flex flex-col lg:flex-row gap-4 overflow-hidden min-h-0">
         {/* Left: Video + Controls */}
-        <div className="lg:col-span-2 flex flex-col gap-3 overflow-hidden min-h-0">
+        <div className="flex flex-col gap-3 lg:flex-1 overflow-hidden min-h-0">
 
-          {/* Video Stage */}
-          <Card className="glass-panel border-primary/30 flex-1 relative overflow-hidden flex flex-col min-h-0">
+          {/* Video Stage — takes ≥55% of viewport height on mobile, flex-1 on desktop */}
+          <Card className="glass-panel border-primary/30 relative overflow-hidden flex flex-col"
+            style={{ minHeight: "min(56vw, 340px)", flex: "1 1 0" }}>
             <div className="absolute inset-0 bg-black z-0 flex items-center justify-center">
               {!cameraReady && (
                 <div className="text-center text-muted-foreground">
@@ -503,10 +505,10 @@ export default function LiveRoom() {
             {/* Hidden raw video element */}
             <video ref={rawVideoRef} className="hidden" muted playsInline />
 
-            {/* Canvas preview (filtered) */}
+            {/* Canvas preview (filtered) — fills card */}
             <canvas
               ref={canvasRef}
-              className={`w-full h-full object-cover relative z-10 transition-opacity duration-500 ${cameraReady ? "opacity-100" : "opacity-0"}`}
+              className={`absolute inset-0 w-full h-full object-cover z-10 transition-opacity duration-500 ${cameraReady ? "opacity-100" : "opacity-0"}`}
               style={{ transform: "scaleX(-1)" }}
             />
 
@@ -519,7 +521,7 @@ export default function LiveRoom() {
 
             {/* Stream Goal overlay */}
             {streamGoal && isLive && (
-              <div className="absolute top-3 right-3 z-30 w-48">
+              <div className="absolute top-3 right-3 z-30 w-44">
                 <div className="bg-black/70 backdrop-blur-md rounded-xl p-3 border border-white/10">
                   <div className="flex items-center justify-between mb-1">
                     <div className="flex items-center gap-1 text-xs font-bold text-amber-400"><Target className="w-3 h-3" /> Goal</div>
@@ -550,6 +552,50 @@ export default function LiveRoom() {
               )}
             </div>
 
+            {/* ── Filter picker overlay (inside card, no layout shift) ── */}
+            {showFilters && (
+              <div className="absolute bottom-14 left-0 right-0 z-40 px-3 pb-2">
+                <div className="bg-black/80 backdrop-blur-md rounded-2xl p-3 border border-white/10 shadow-xl">
+                  <p className="text-xs text-muted-foreground mb-2 font-medium uppercase tracking-wider">Camera Filters</p>
+                  <div className="flex gap-2 overflow-x-auto pb-1 scrollbar-thin">
+                    {FILTERS.map(f => (
+                      <button key={f.id} onClick={() => setActiveFilter(f.id)}
+                        className={`flex flex-col items-center gap-1 shrink-0 transition-all ${activeFilter === f.id ? "scale-105" : "opacity-60 hover:opacity-90"}`}>
+                        <div className="w-12 h-12 rounded-xl overflow-hidden border-2 transition-all"
+                          style={{ borderColor: activeFilter === f.id ? f.color : "transparent", boxShadow: activeFilter === f.id ? `0 0 10px ${f.color}88` : "none" }}>
+                          <div className="w-full h-full flex items-center justify-center text-xl"
+                            style={{ background: `linear-gradient(135deg, ${f.color}33, ${f.color}11)`, filter: f.css !== "none" ? f.css : undefined }}>
+                            😊
+                          </div>
+                        </div>
+                        <span className="text-xs font-medium" style={{ color: activeFilter === f.id ? f.color : undefined }}>{f.label}</span>
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {/* ── Sticker picker overlay (inside card, no layout shift) ── */}
+            {showStickers && (
+              <div className="absolute bottom-14 left-0 right-0 z-40 px-3 pb-2">
+                <div className="bg-black/80 backdrop-blur-md rounded-2xl p-3 border border-white/10 shadow-xl">
+                  <p className="text-xs text-muted-foreground mb-2 font-medium uppercase tracking-wider">AR Stickers</p>
+                  <div className="flex gap-2 overflow-x-auto pb-1">
+                    {STICKERS.map(s => (
+                      <button key={s.id} onClick={() => setActiveSticker(s.id)}
+                        className={`flex flex-col items-center gap-1 shrink-0 transition-all ${activeSticker === s.id ? "scale-105" : "opacity-60 hover:opacity-90"}`}>
+                        <div className={`w-12 h-12 rounded-xl flex items-center justify-center text-2xl border-2 transition-all ${activeSticker === s.id ? "border-primary bg-primary/10 shadow-[0_0_10px_rgba(0,180,255,0.4)]" : "border-white/10 bg-black/50"}`}>
+                          {s.display}
+                        </div>
+                        <span className={`text-xs font-medium ${activeSticker === s.id ? "text-primary" : ""}`}>{s.label}</span>
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              </div>
+            )}
+
             {/* Bottom controls */}
             <div className="absolute bottom-3 left-0 right-0 z-30 flex items-center justify-center gap-2 flex-wrap px-3">
               <Button onClick={isLive ? stopStream : startStream} variant={isLive ? "destructive" : "default"}
@@ -576,46 +622,6 @@ export default function LiveRoom() {
               </Button>
             </div>
           </Card>
-
-          {/* Filter picker panel */}
-          {showFilters && (
-            <div className="glass-panel border border-white/10 rounded-xl p-3 shrink-0">
-              <p className="text-xs text-muted-foreground mb-2 font-medium uppercase tracking-wider">Camera Filters</p>
-              <div className="flex gap-2 overflow-x-auto pb-1 scrollbar-thin">
-                {FILTERS.map(f => (
-                  <button key={f.id} onClick={() => setActiveFilter(f.id)}
-                    className={`flex flex-col items-center gap-1.5 shrink-0 transition-all ${activeFilter === f.id ? "scale-105" : "opacity-60 hover:opacity-80"}`}>
-                    <div className="w-14 h-14 rounded-xl overflow-hidden border-2 transition-all"
-                      style={{ borderColor: activeFilter === f.id ? f.color : "transparent", boxShadow: activeFilter === f.id ? `0 0 12px ${f.color}88` : "none" }}>
-                      <div className="w-full h-full flex items-center justify-center text-2xl"
-                        style={{ background: `linear-gradient(135deg, ${f.color}33, ${f.color}11)`, filter: f.css !== "none" ? f.css : undefined }}>
-                        😊
-                      </div>
-                    </div>
-                    <span className="text-xs font-medium" style={{ color: activeFilter === f.id ? f.color : undefined }}>{f.label}</span>
-                  </button>
-                ))}
-              </div>
-            </div>
-          )}
-
-          {/* Sticker picker panel */}
-          {showStickers && (
-            <div className="glass-panel border border-white/10 rounded-xl p-3 shrink-0">
-              <p className="text-xs text-muted-foreground mb-2 font-medium uppercase tracking-wider">AR Stickers</p>
-              <div className="flex gap-2 overflow-x-auto pb-1">
-                {STICKERS.map(s => (
-                  <button key={s.id} onClick={() => setActiveSticker(s.id)}
-                    className={`flex flex-col items-center gap-1.5 shrink-0 transition-all ${activeSticker === s.id ? "scale-105" : "opacity-60 hover:opacity-80"}`}>
-                    <div className={`w-14 h-14 rounded-xl flex items-center justify-center text-3xl border-2 transition-all ${activeSticker === s.id ? "border-primary bg-primary/10 shadow-[0_0_12px_rgba(0,180,255,0.4)]" : "border-white/10 bg-card/40"}`}>
-                      {s.display}
-                    </div>
-                    <span className={`text-xs font-medium ${activeSticker === s.id ? "text-primary" : ""}`}>{s.label}</span>
-                  </button>
-                ))}
-              </div>
-            </div>
-          )}
 
           {/* Stream goal (non-live) */}
           {streamGoal && !isLive && (
@@ -675,8 +681,8 @@ export default function LiveRoom() {
           </div>
         </div>
 
-        {/* Right Sidebar */}
-        <div className="flex flex-col gap-0 overflow-hidden min-h-0 rounded-xl border border-white/10 glass-panel">
+        {/* Right Sidebar — fixed width on desktop, min-height on mobile */}
+        <div className="flex flex-col gap-0 overflow-hidden rounded-xl border border-white/10 glass-panel lg:w-80 lg:flex-none" style={{ minHeight: "320px" }}>
           <div className="flex shrink-0 border-b border-white/10">
             {[{ id: "chat", label: "Chat", icon: MessageCircle }, { id: "gifts", label: "Gifts", icon: Gift }, { id: "games", label: "Games", icon: Gamepad2 }].map(({ id, label, icon: Icon }) => (
               <button key={id} onClick={() => setActiveTab(id as any)}

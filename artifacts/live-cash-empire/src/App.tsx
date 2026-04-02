@@ -9,6 +9,7 @@ import Login from "@/pages/login";
 import Signup from "@/pages/signup";
 import Dashboard from "@/pages/dashboard";
 import LiveRoom from "@/pages/live";
+import WatchPage from "@/pages/watch";
 import Wallet from "@/pages/wallet";
 import Leaderboard from "@/pages/leaderboard";
 import Contract from "@/pages/contract";
@@ -46,6 +47,9 @@ function Router() {
       </Route>
       <Route path="/live">
         <AuthGuard><Layout><LiveRoom /></Layout></AuthGuard>
+      </Route>
+      <Route path="/watch/:channelName">
+        <AuthGuard><WatchPage /></AuthGuard>
       </Route>
       <Route path="/wallet">
         <AuthGuard><Layout><Wallet /></Layout></AuthGuard>
