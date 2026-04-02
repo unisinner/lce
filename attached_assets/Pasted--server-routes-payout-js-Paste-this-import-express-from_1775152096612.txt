@@ -1,0 +1,319 @@
+/server/routes/payout.js
+
+Paste this:
+
+import express from "express";
+import { supabase } from "../supabaseClient.js";
+import {
+  calculatePayout,
+  MIN_CASHOUT_DIAMONDS
+} from "../utils/payoutLogic.js";
+
+const router = express.Router();
+
+/**
+ * GET creator payout preview
+ */
+router.get("/preview/:userId", async (req, res) => {
+  const { userId } = req.params;
+
+  const { data: user, error } = await supabase
+    .from("users")
+    .select("*")
+    .eq("id", userId)
+    .single();
+
+  if (error || !user) {
+    return res.status(404).json({ error: "User not found" });
+  }
+
+  const payout = calculatePayout(user.diamonds || 0, !!user.agency_id);
+
+  res.json({
+    diamonds: user.diamonds || 0,
+    minCashoutDiamonds: MIN_CASHOUT_DIAMONDS,
+    eligible: (user.diamonds || 0) >= MIN_CASHOUT_DIAMONDS,
+    ...payout
+  });
+});
+
+/**
+ * REQUEST payout
+ */
+router.post("/request", async (req, res) => {
+  const { userId, payoutMethod = "manual", payoutNote = "" } = req.body;
+
+  const { data: user, error } = await supabase
+    .from("users")
+    .select("*")
+    .eq("id", userId)
+    .single();
+
+  if (error || !user) {
+    return res.status(404).json({ error: "User not found" });
+  }
+
+  const diamonds = user.diamonds || 0;
+
+  if (diamonds < MIN_CASHOUT_DIAMONDS) {
+    return res.status(400).json({
+      error: `Minimum cashout is ${MIN_CASHOUT_DIAMONDS} diamonds`
+    });
+  }
+
+  const payout = calculatePayout(diamonds, !!user.agency_id);
+
+  const { data: wallet, error: walletError } = await supabase
+    .from("platform_wallet")
+    .select("*")
+    .limit(1)
+    .single();
+
+  if (walletError || !wallet) {
+    return res.status(500).json({ error: "Platform wallet missing" });
+  }
+
+  if (Number(wallet.available_balance) < Number(payout.netCash)) {
+    return res.status(400).json({
+      error: "Platform does not have enough available funds for this payout"
+    });
+  }
+
+  const { data: payoutRow, error: payoutError } = await supabase
+    .from("payouts")
+    .insert({
+      user_id: userId,
+      diamonds,
+      gross_cash: payout.grossCash,
+      admin_cut: payout.adminCut,
+      agency_cut: payout.agencyCut,
+      creator_bonus: payout.creatorBonus,
+      net_cash: payout.netCash,
+      status: "pending",
+      payout_method: payoutMethod,
+      payout_note: payoutNote
+    })
+    .select()
+    .single();
+
+  if (payoutError) {
+    return res.status(500).json({ error: payoutError.message });
+  }
+
+  await supabase
+    .from("users")
+    .update({ diamonds: 0 })
+    .eq("id", userId);
+
+  await supabase.from("payout_logs").insert({
+    payout_id: payoutRow.id,
+    user_id: userId,
+    action: "requested",
+    note: "Creator requested payout",
+    amount: payout.netCash
+  });
+
+  res.json({
+    success: true,
+    message: "Payout request submitted",
+    payout: payoutRow
+  });
+});
+
+/**
+ * GET payout history for creator
+ */
+router.get("/history/:userId", async (req, res) => {
+  const { userId } = req.params;
+
+  const { data, error } = await supabase
+    .from("payouts")
+    .select("*")
+    .eq("user_id", userId)
+    .order("created_at", { ascending: false });
+
+  if (error) {
+    return res.status(500).json({ error: error.message });
+  }
+
+  res.json(data || []);
+});
+
+/**
+ * ADMIN: approve payout
+ */
+router.post("/admin/approve", async (req, res) => {
+  const { payoutId } = req.body;
+
+  const { data: payout, error } = await supabase
+    .from("payouts")
+    .select("*")
+    .eq("id", payoutId)
+    .single();
+
+  if (error || !payout) {
+    return res.status(404).json({ error: "Payout not found" });
+  }
+
+  if (payout.status !== "pending") {
+    return res.status(400).json({ error: "Only pending payouts can be approved" });
+  }
+
+  await supabase
+    .from("payouts")
+    .update({ status: "approved" })
+    .eq("id", payoutId);
+
+  await supabase.from("payout_logs").insert({
+    payout_id: payoutId,
+    user_id: payout.user_id,
+    action: "approved",
+    note: "Admin approved payout",
+    amount: payout.net_cash
+  });
+
+  res.json({ success: true, message: "Payout approved" });
+});
+
+/**
+ * ADMIN: deny payout
+ */
+router.post("/admin/deny", async (req, res) => {
+  const { payoutId, note = "Denied by admin" } = req.body;
+
+  const { data: payout, error } = await supabase
+    .from("payouts")
+    .select("*")
+    .eq("id", payoutId)
+    .single();
+
+  if (error || !payout) {
+    return res.status(404).json({ error: "Payout not found" });
+  }
+
+  if (payout.status !== "pending") {
+    return res.status(400).json({ error: "Only pending payouts can be denied" });
+  }
+
+  // Refund diamonds back to creator
+  const { data: user } = await supabase
+    .from("users")
+    .select("diamonds")
+    .eq("id", payout.user_id)
+    .single();
+
+  await supabase
+    .from("users")
+    .update({ diamonds: (user?.diamonds || 0) + payout.diamonds })
+    .eq("id", payout.user_id);
+
+  await supabase
+    .from("payouts")
+    .update({ status: "denied" })
+    .eq("id", payoutId);
+
+  await supabase.from("payout_logs").insert({
+    payout_id: payoutId,
+    user_id: payout.user_id,
+    action: "denied",
+    note,
+    amount: payout.net_cash
+  });
+
+  res.json({ success: true, message: "Payout denied and diamonds refunded" });
+});
+
+/**
+ * ADMIN: mark payout as paid
+ * (After YOU manually send Cash App / PayPal / Zelle / etc)
+ */
+router.post("/admin/mark-paid", async (req, res) => {
+  const { payoutId, note = "Paid manually by admin" } = req.body;
+
+  const { data: payout, error } = await supabase
+    .from("payouts")
+    .select("*")
+    .eq("id", payoutId)
+    .single();
+
+  if (error || !payout) {
+    return res.status(404).json({ error: "Payout not found" });
+  }
+
+  if (payout.status !== "approved") {
+    return res.status(400).json({ error: "Payout must be approved first" });
+  }
+
+  const { data: wallet } = await supabase
+    .from("platform_wallet")
+    .select("*")
+    .limit(1)
+    .single();
+
+  const newBalance = Number(wallet.available_balance) - Number(payout.net_cash);
+
+  if (newBalance < 0) {
+    return res.status(400).json({ error: "Insufficient platform balance" });
+  }
+
+  await supabase
+    .from("platform_wallet")
+    .update({
+      available_balance: newBalance,
+      updated_at: new Date().toISOString()
+    })
+    .eq("id", wallet.id);
+
+  await supabase
+    .from("payouts")
+    .update({
+      status: "paid",
+      paid_at: new Date().toISOString()
+    })
+    .eq("id", payoutId);
+
+  await supabase.from("payout_logs").insert({
+    payout_id: payoutId,
+    user_id: payout.user_id,
+    action: "paid",
+    note,
+    amount: payout.net_cash
+  });
+
+  res.json({ success: true, message: "Payout marked as paid" });
+});
+
+/**
+ * ADMIN: get all payouts
+ */
+router.get("/admin/all", async (req, res) => {
+  const { data, error } = await supabase
+    .from("payouts")
+    .select("*")
+    .order("created_at", { ascending: false });
+
+  if (error) {
+    return res.status(500).json({ error: error.message });
+  }
+
+  res.json(data || []);
+});
+
+/**
+ * ADMIN: get wallet
+ */
+router.get("/admin/wallet", async (req, res) => {
+  const { data, error } = await supabase
+    .from("platform_wallet")
+    .select("*")
+    .limit(1)
+    .single();
+
+  if (error) {
+    return res.status(500).json({ error: error.message });
+  }
+
+  res.json(data);
+});
+
+export default router;
