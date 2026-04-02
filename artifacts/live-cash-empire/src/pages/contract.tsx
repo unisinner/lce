@@ -191,10 +191,16 @@ export default function Contract() {
               <p>This agreement is binding for one (1) full year from the date signed. Renewal is subject to mutual agreement at expiration.</p>
 
               <h3 className="text-white font-bold text-base">2. Monthly Payout Schedule</h3>
-              <p>Diamonds accumulated during each calendar month are eligible for cashout at the end of the month. Cashout is only available during the final 3 days of each calendar month.</p>
-              
-              <h3 className="text-white font-bold text-base">3. Revenue Share</h3>
-              <p>Payouts are calculated on your monthly diamond accumulation. Payout rates are determined by LiveCashEmpire and your agency agreement.</p>
+              <p>Diamonds accumulated during each calendar month are eligible for cashout at the end of the month. Cashout is only available during the final 3 days of each calendar month. A minimum of <strong className="text-white">5,000 diamonds</strong> must be accumulated to request a payout.</p>
+
+              <h3 className="text-white font-bold text-base">3. Revenue Share &amp; Payout Calculation</h3>
+              <p>Each diamond is valued at <strong className="text-white">$0.005 USD</strong>. The following deductions and bonuses apply to your gross diamond value:</p>
+              <ul className="list-disc list-inside space-y-1 mt-2">
+                <li><strong className="text-white">Platform fee:</strong> 20% deducted from gross value</li>
+                <li><strong className="text-white">Agency fee:</strong> 10% deducted if you are signed to an agency</li>
+                <li><strong className="text-white">Performance bonuses:</strong> Earn extra based on monthly diamonds earned — 5% bonus at 10,000+ 💎, 10% at 50,000+ 💎, 15% at 100,000+ 💎</li>
+              </ul>
+              <p className="mt-2">Example: 10,000 diamonds (no agency) = $50.00 gross − $10.00 (20%) + $2.50 (5% bonus) = <strong className="text-primary">$42.50 net payout</strong>.</p>
               
               <h3 className="text-white font-bold text-base">4. Prohibited Conduct</h3>
               <p>Any use of automated bots, diamond farming exploits, or artificial inflation of viewer counts will result in immediate termination and forfeiture of all balances.</p>

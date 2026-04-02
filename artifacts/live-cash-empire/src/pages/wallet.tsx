@@ -9,6 +9,7 @@ import { format } from "date-fns";
 import { useToast } from "@/hooks/use-toast";
 import { useQueryClient } from "@tanstack/react-query";
 import { useState, useMemo, useEffect, useCallback } from "react";
+import { calculatePayout, MIN_CASHOUT_DIAMONDS, BONUS_TIERS } from "@/lib/payout";
 
 function getMonthEndInfo() {
   const now = new Date();
@@ -57,6 +58,9 @@ export default function WalletPage() {
 
   const monthInfo = useMemo(() => getMonthEndInfo(), []);
   const monthlyDiamonds = (user as any)?.monthlyDiamonds || 0;
+  const hasAgency = !!(user as any)?.agencyId;
+  const payout = useMemo(() => calculatePayout(monthlyDiamonds, hasAgency), [monthlyDiamonds, hasAgency]);
+  const matchedBonus = BONUS_TIERS.slice().sort((a, b) => b.minDiamonds - a.minDiamonds).find(t => monthlyDiamonds >= t.minDiamonds);
 
   const [phoneInput, setPhoneInput] = useState("");
   const [otpInput, setOtpInput] = useState("");
@@ -222,14 +226,50 @@ export default function WalletPage() {
                 <h3 className="font-bold text-emerald-400">Monthly Payout — {monthInfo.monthName}</h3>
               </div>
 
-              <div className="grid grid-cols-1 gap-3 text-center">
-                <div className="p-3 rounded-lg bg-black/30 border border-white/5">
-                  <p className="text-xs text-muted-foreground mb-1">Monthly Earned</p>
-                  <p className="font-bold text-white flex items-center justify-center gap-1">
-                    {monthlyDiamonds.toLocaleString()} <Gem className="w-3 h-3 text-primary" />
-                  </p>
+              {/* Payout Breakdown */}
+              <div className="space-y-2 text-sm">
+                <div className="flex justify-between items-center">
+                  <span className="text-muted-foreground flex items-center gap-1"><Gem className="w-3 h-3 text-primary" /> Monthly Diamonds</span>
+                  <span className="font-bold text-white">{monthlyDiamonds.toLocaleString()}</span>
+                </div>
+                <div className="flex justify-between items-center">
+                  <span className="text-muted-foreground">Gross Value ($0.005 each)</span>
+                  <span className="font-medium text-white">${payout.grossCash.toFixed(2)}</span>
+                </div>
+                <div className="flex justify-between items-center text-destructive/80">
+                  <span>Platform Fee (20%)</span>
+                  <span>−${payout.adminCut.toFixed(2)}</span>
+                </div>
+                {hasAgency && (
+                  <div className="flex justify-between items-center text-destructive/80">
+                    <span>Agency Fee (10%)</span>
+                    <span>−${payout.agencyCut.toFixed(2)}</span>
+                  </div>
+                )}
+                {payout.bonusPercent > 0 && (
+                  <div className="flex justify-between items-center text-emerald-400">
+                    <span>Performance Bonus (+{payout.bonusPercent}%)</span>
+                    <span>+${payout.creatorBonus.toFixed(2)}</span>
+                  </div>
+                )}
+                <div className="border-t border-white/10 pt-2 flex justify-between items-center">
+                  <span className="font-bold text-white">Net Payout</span>
+                  <span className="text-xl font-black text-emerald-400">${payout.netCash.toFixed(2)}</span>
                 </div>
               </div>
+
+              {/* Bonus tier progress */}
+              {!matchedBonus && (
+                <div className="text-xs text-muted-foreground bg-black/20 rounded-lg p-3">
+                  Reach <strong className="text-white">10,000 💎</strong> this month for a 5% performance bonus. Currently at {monthlyDiamonds.toLocaleString()}.
+                </div>
+              )}
+              {monthlyDiamonds < MIN_CASHOUT_DIAMONDS && (
+                <div className="flex items-center gap-2 p-3 rounded-lg bg-amber-500/10 border border-amber-500/30 text-xs text-amber-300">
+                  <AlertCircle className="w-4 h-4 flex-shrink-0" />
+                  Minimum {MIN_CASHOUT_DIAMONDS.toLocaleString()} 💎 required to cash out. Need {(MIN_CASHOUT_DIAMONDS - monthlyDiamonds).toLocaleString()} more.
+                </div>
+              )}
 
               <div className="text-xs text-muted-foreground bg-black/20 rounded-lg p-3">
                 Admin reviews and approves all payout requests before transfer.
@@ -245,11 +285,11 @@ export default function WalletPage() {
                   <Button
                     className="w-full bg-emerald-500 hover:bg-emerald-600 text-white font-bold shadow-[0_0_20px_rgba(16,185,129,0.3)]"
                     onClick={handleRequestPayout}
-                    disabled={payoutLoading || monthlyDiamonds === 0}
+                    disabled={payoutLoading || monthlyDiamonds < MIN_CASHOUT_DIAMONDS}
                     data-testid="button-monthly-cashout"
                   >
                     <DollarSign className="w-4 h-4 mr-2" />
-                    {payoutLoading ? "Submitting..." : "Request Payout"}
+                    {payoutLoading ? "Submitting..." : `Request Payout — $${payout.netCash.toFixed(2)}`}
                   </Button>
                 ) : (
                   <div className="flex items-center gap-2 p-3 rounded-lg bg-amber-500/10 border border-amber-500/30 text-sm text-amber-300">

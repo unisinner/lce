@@ -4,17 +4,13 @@ import { payoutsTable, payoutLogsTable, usersTable } from "@workspace/db/schema"
 import { eq, desc } from "drizzle-orm";
 import Stripe from "stripe";
 import { sendPayoutSms } from "../services/twilio";
+import { calculatePayout, MIN_CASHOUT_DIAMONDS } from "../lib/payout";
 
 const router: IRouter = Router();
 
 const stripe = new Stripe(process.env.STRIPE_SECRET_KEY!, {
   apiVersion: "2025-01-27.acacia",
 });
-
-// Formula: monthly_diamonds × 3 × $0.30
-function calcCash(monthlyDiamonds: number): string {
-  return (monthlyDiamonds * 3 * 0.30).toFixed(2);
-}
 
 // User requests a payout (creates pending record)
 router.post("/request", async (req, res) => {
@@ -25,8 +21,9 @@ router.post("/request", async (req, res) => {
   if (!user) { res.status(404).json({ error: "User not found" }); return; }
 
   const monthlyDiamonds = (user as any).monthlyDiamonds || 0;
-  if (monthlyDiamonds === 0) {
-    res.status(400).json({ error: "No monthly diamonds accumulated yet." }); return;
+  if (monthlyDiamonds < MIN_CASHOUT_DIAMONDS) {
+    res.status(400).json({ error: `Minimum ${MIN_CASHOUT_DIAMONDS.toLocaleString()} diamonds required to cash out. You have ${monthlyDiamonds.toLocaleString()}.` });
+    return;
   }
 
   // Check month-end window (last 3 days)
@@ -35,30 +32,41 @@ router.post("/request", async (req, res) => {
   const isMonthEnd = now.getDate() >= lastDayOfMonth - 2;
   if (!isMonthEnd) {
     const daysLeft = lastDayOfMonth - now.getDate();
-    res.status(400).json({ error: `Payout requests open during the last 3 days of the month. ${daysLeft} day(s) remaining.` }); return;
+    res.status(400).json({ error: `Payout requests open during the last 3 days of the month. ${daysLeft} day(s) remaining.` });
+    return;
   }
 
   // Check for an existing pending payout this month
   const currentMonth = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`;
   if ((user as any).lastPayoutMonth === currentMonth) {
-    res.status(400).json({ error: "You have already requested a payout for this month." }); return;
+    res.status(400).json({ error: "You have already requested a payout for this month." });
+    return;
   }
 
-  const cashAmount = calcCash(monthlyDiamonds);
+  const hasAgency = !!(user as any).agencyId;
+  const { netCash, grossCash, adminCut, agencyCut, creatorBonus, bonusPercent } = calculatePayout(monthlyDiamonds, hasAgency);
+  const cashAmount = netCash.toFixed(2);
+
+  const noteparts = [
+    `${monthlyDiamonds.toLocaleString()} diamonds × $${(0.005).toFixed(3)} = $${grossCash.toFixed(2)} gross`,
+    `Admin cut: -$${adminCut.toFixed(2)} (20%)`,
+    hasAgency ? `Agency cut: -$${agencyCut.toFixed(2)} (10%)` : null,
+    bonusPercent > 0 ? `Bonus: +$${creatorBonus.toFixed(2)} (${bonusPercent}%)` : null,
+    `Net: $${cashAmount}`,
+  ].filter(Boolean).join(" | ");
 
   const [payout] = await db.insert(payoutsTable).values({
     userId: Number(userId),
     diamonds: monthlyDiamonds,
     cashAmount,
     status: "pending",
-    note: `${monthlyDiamonds.toLocaleString()} diamonds × 3 × $0.30`,
+    note: noteparts,
   }).returning();
 
-  // Log the request
   await db.insert(payoutLogsTable).values({
     userId: Number(userId),
     payoutId: payout.id,
-    description: `Payout requested: ${monthlyDiamonds.toLocaleString()} monthly diamonds → $${cashAmount}`,
+    description: `Payout requested: ${noteparts}`,
     amount: cashAmount,
   });
 
@@ -91,7 +99,6 @@ router.get("/pending", async (_req, res) => {
     .where(eq(payoutsTable.status, "pending"))
     .orderBy(payoutsTable.createdAt);
 
-  // Attach username to each payout
   const enriched = await Promise.all(payouts.map(async p => {
     const [user] = await db.select({ username: usersTable.username, stripeAccountId: usersTable.stripeAccountId, phone: usersTable.phone })
       .from(usersTable).where(eq(usersTable.id, p.userId)).limit(1);
@@ -128,7 +135,6 @@ router.post("/:id/deny", async (req, res) => {
     res.status(400).json({ error: `Cannot deny a payout with status: ${payout.status}` }); return;
   }
 
-  // Refund monthly diamonds back to creator
   const [user] = await db.select().from(usersTable).where(eq(usersTable.id, payout.userId)).limit(1);
   if (user) {
     await db.update(usersTable).set({
@@ -194,10 +200,9 @@ router.post("/:id/pay", async (req, res) => {
     amount: cashAmountCents,
     currency: "usd",
     destination: user.stripeAccountId,
-    description: `LiveCashEmpire payout #${payoutId} — ${user.username} (${payout.diamonds.toLocaleString()} diamonds × 3 × $0.30)`,
+    description: `LiveCashEmpire payout #${payoutId} — ${user.username} (${payout.diamonds.toLocaleString()} diamonds)`,
   });
 
-  // Mark payout paid + reset user's monthly diamonds
   await db.update(payoutsTable).set({ status: "paid", updatedAt: new Date() }).where(eq(payoutsTable.id, payoutId));
   await db.update(usersTable).set({
     monthlyDiamonds: 0,
