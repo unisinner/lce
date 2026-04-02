@@ -268,10 +268,6 @@ export default function AgenciesPage() {
             <p className="font-bold text-primary mb-1">3× Multiplier</p>
             <p className="text-muted-foreground">Your monthly diamonds are multiplied by 3 before converting.</p>
           </div>
-          <div className="p-4 rounded-lg bg-card/60 border border-white/5">
-            <p className="font-bold text-emerald-400 mb-1">$0.30 / Diamond</p>
-            <p className="text-muted-foreground">Each diamond converts at $0.30. Formula: monthly × 3 × $0.30.</p>
-          </div>
         </CardContent>
       </Card>
     </div>
