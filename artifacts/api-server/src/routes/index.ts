@@ -16,6 +16,14 @@ import agenciesRouter from "./agencies";
 import liveSessionsRouter from "./live_sessions";
 import diamondsRouter from "./diamonds";
 import payoutsRouter from "./payouts";
+import giftsRouter from "./gifts";
+import exploreRouter from "./explore";
+import checkinRouter from "./checkin";
+import referralsRouter from "./referrals";
+import streamGoalsRouter from "./stream_goals";
+import profileRouter from "./profile";
+import tournamentsRouter from "./tournaments";
+import watchtimeRouter from "./watchtime";
 
 const router: IRouter = Router();
 
@@ -36,5 +44,13 @@ router.use("/agencies", agenciesRouter);
 router.use("/live-sessions", liveSessionsRouter);
 router.use("/diamonds", diamondsRouter);
 router.use("/payouts", payoutsRouter);
+router.use("/gifts", giftsRouter);
+router.use("/explore", exploreRouter);
+router.use("/checkin", checkinRouter);
+router.use("/referrals", referralsRouter);
+router.use("/stream-goals", streamGoalsRouter);
+router.use("/profile", profileRouter);
+router.use("/tournaments", tournamentsRouter);
+router.use("/watchtime", watchtimeRouter);
 
 export default router;

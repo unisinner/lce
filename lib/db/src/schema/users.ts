@@ -17,6 +17,14 @@ export const usersTable = pgTable("users", {
   phone: text("phone").default(""),
   monthlyDiamonds: integer("monthly_diamonds").notNull().default(0),
   lastPayoutMonth: text("last_payout_month").default(""),
+  totalDiamondsEarned: integer("total_diamonds_earned").notNull().default(0),
+  referralCode: text("referral_code").default(""),
+  referredBy: integer("referred_by"),
+  lastCheckin: text("last_checkin").default(""),
+  currentStreak: integer("current_streak").notNull().default(0),
+  watchMinutes: integer("watch_minutes").notNull().default(0),
+  bio: text("bio").default(""),
+  avatarUrl: text("avatar_url").default(""),
 });
 
 export const insertUserSchema = createInsertSchema(usersTable).omit({ id: true });

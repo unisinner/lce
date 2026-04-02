@@ -15,21 +15,17 @@ import Contract from "@/pages/contract";
 import Agencies from "@/pages/agencies";
 import AdminPanel from "@/pages/admin";
 import DiamondStore from "@/pages/store";
+import ExplorePage from "@/pages/explore";
+import ProfilePage from "@/pages/profile";
+import ReferralsPage from "@/pages/referrals";
+import TournamentsPage from "@/pages/tournaments";
 import { AuthGuard } from "@/lib/auth";
 import { Layout } from "@/components/layout";
 
-// Set up auth token getter for customFetch
-setAuthTokenGetter(() => {
-  return localStorage.getItem("lce_token");
-});
+setAuthTokenGetter(() => localStorage.getItem("lce_token"));
 
 const queryClient = new QueryClient({
-  defaultOptions: {
-    queries: {
-      retry: 1,
-      refetchOnWindowFocus: false,
-    },
-  },
+  defaultOptions: { queries: { retry: 1, refetchOnWindowFocus: false } },
 });
 
 function Router() {
@@ -37,8 +33,7 @@ function Router() {
     <Switch>
       <Route path="/" component={Login} />
       <Route path="/signup" component={Signup} />
-      
-      {/* Protected Routes */}
+
       <Route path="/dashboard">
         <AuthGuard><Layout><Dashboard /></Layout></AuthGuard>
       </Route>
@@ -62,6 +57,18 @@ function Router() {
       </Route>
       <Route path="/admin">
         <AuthGuard><Layout><AdminPanel /></Layout></AuthGuard>
+      </Route>
+      <Route path="/explore">
+        <AuthGuard><Layout><ExplorePage /></Layout></AuthGuard>
+      </Route>
+      <Route path="/profile/:username">
+        <AuthGuard><Layout><ProfilePage /></Layout></AuthGuard>
+      </Route>
+      <Route path="/referrals">
+        <AuthGuard><Layout><ReferralsPage /></Layout></AuthGuard>
+      </Route>
+      <Route path="/tournaments">
+        <AuthGuard><Layout><TournamentsPage /></Layout></AuthGuard>
       </Route>
 
       <Route component={NotFound} />
