@@ -172,7 +172,7 @@ export default function DiamondStore() {
               {[
                 { title: "Buy", color: "text-primary", desc: "Purchase a diamond pack. Diamonds are added to your wallet instantly." },
                 { title: "Gift", color: "text-secondary", desc: "Send gifts to streamers during their live shows. Each gift costs a set number of diamonds." },
-                { title: "Earn & Cash Out", color: "text-emerald-400", desc: "Streamers earn diamonds from gifts and can cash out monthly via Stripe at $0.30/diamond (×3 multiplier)." },
+                { title: "Earn & Cash Out", color: "text-emerald-400", desc: "Streamers earn diamonds from gifts and can cash out monthly via Stripe. Payout rates are set by your agency." },
               ].map(item => (
                 <div key={item.title} className="p-4 rounded-xl bg-card/60 border border-white/5 space-y-1">
                   <p className={`font-bold ${item.color}`}>{item.title}</p>

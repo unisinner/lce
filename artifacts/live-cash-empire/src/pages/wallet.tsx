@@ -4,7 +4,7 @@ import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/com
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
-import { Gem, ArrowUpRight, ArrowDownRight, Wallet, DollarSign, Link as LinkIcon, CheckCircle, Phone, Bell, MessageSquare, Calendar, TrendingUp, Lock, AlertCircle, Clock, Banknote, FileText } from "lucide-react";
+import { Gem, ArrowUpRight, ArrowDownRight, Wallet, DollarSign, Link as LinkIcon, CheckCircle, Phone, Bell, MessageSquare, Calendar, Lock, AlertCircle, Clock, Banknote, FileText } from "lucide-react";
 import { format } from "date-fns";
 import { useToast } from "@/hooks/use-toast";
 import { useQueryClient } from "@tanstack/react-query";
@@ -57,8 +57,6 @@ export default function WalletPage() {
 
   const monthInfo = useMemo(() => getMonthEndInfo(), []);
   const monthlyDiamonds = (user as any)?.monthlyDiamonds || 0;
-  const multiplied = monthlyDiamonds * 3;
-  const cashValue = (multiplied * 0.30).toFixed(2);
 
   const [phoneInput, setPhoneInput] = useState("");
   const [otpInput, setOtpInput] = useState("");
@@ -224,27 +222,17 @@ export default function WalletPage() {
                 <h3 className="font-bold text-emerald-400">Monthly Payout — {monthInfo.monthName}</h3>
               </div>
 
-              <div className="grid grid-cols-3 gap-3 text-center">
+              <div className="grid grid-cols-1 gap-3 text-center">
                 <div className="p-3 rounded-lg bg-black/30 border border-white/5">
                   <p className="text-xs text-muted-foreground mb-1">Monthly Earned</p>
                   <p className="font-bold text-white flex items-center justify-center gap-1">
                     {monthlyDiamonds.toLocaleString()} <Gem className="w-3 h-3 text-primary" />
                   </p>
                 </div>
-                <div className="p-3 rounded-lg bg-black/30 border border-white/5">
-                  <p className="text-xs text-muted-foreground mb-1">× 3 Multiplied</p>
-                  <p className="font-bold text-primary flex items-center justify-center gap-1">
-                    {multiplied.toLocaleString()} <TrendingUp className="w-3 h-3" />
-                  </p>
-                </div>
-                <div className="p-3 rounded-lg bg-black/30 border border-white/5">
-                  <p className="text-xs text-muted-foreground mb-1">Cash Value</p>
-                  <p className="text-xl font-bold text-emerald-400">${cashValue}</p>
-                </div>
               </div>
 
               <div className="text-xs text-muted-foreground bg-black/20 rounded-lg p-3">
-                Formula: Monthly Diamonds × 3 × $0.30 = Payout &nbsp;·&nbsp; Admin reviews and approves before transfer
+                Admin reviews and approves all payout requests before transfer.
               </div>
 
               {hasPendingOrApproved ? (
@@ -261,7 +249,7 @@ export default function WalletPage() {
                     data-testid="button-monthly-cashout"
                   >
                     <DollarSign className="w-4 h-4 mr-2" />
-                    {payoutLoading ? "Submitting..." : `Request Payout — $${cashValue}`}
+                    {payoutLoading ? "Submitting..." : "Request Payout"}
                   </Button>
                 ) : (
                   <div className="flex items-center gap-2 p-3 rounded-lg bg-amber-500/10 border border-amber-500/30 text-sm text-amber-300">

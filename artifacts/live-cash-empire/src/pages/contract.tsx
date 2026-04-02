@@ -191,10 +191,10 @@ export default function Contract() {
               <p>This agreement is binding for one (1) full year from the date signed. Renewal is subject to mutual agreement at expiration.</p>
 
               <h3 className="text-white font-bold text-base">2. Monthly Payout Schedule</h3>
-              <p>Diamonds accumulated during each calendar month are multiplied by 3, then converted at $0.30 per diamond at month-end. Cashout is only available during the final 3 days of each month.</p>
+              <p>Diamonds accumulated during each calendar month are eligible for cashout at the end of the month. Cashout is only available during the final 3 days of each calendar month.</p>
               
               <h3 className="text-white font-bold text-base">3. Revenue Share</h3>
-              <p>Payouts are calculated on your monthly diamond accumulation. Formula: <strong className="text-primary">Monthly Diamonds × 3 × $0.30 = Cash Payout</strong>.</p>
+              <p>Payouts are calculated on your monthly diamond accumulation. Payout rates are determined by LiveCashEmpire and your agency agreement.</p>
               
               <h3 className="text-white font-bold text-base">4. Prohibited Conduct</h3>
               <p>Any use of automated bots, diamond farming exploits, or artificial inflation of viewer counts will result in immediate termination and forfeiture of all balances.</p>
