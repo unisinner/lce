@@ -50,6 +50,7 @@ export default function Signup() {
         } as any,
       });
       setAuth(res.token, res.user.id);
+      localStorage.setItem("lce_is_new_user", "1");
       toast({
         title: "Account Created",
         description: "Welcome to Live Cash Empire. You start with 500 💎!",

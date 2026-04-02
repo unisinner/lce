@@ -4,7 +4,7 @@ import { useLogout, useGetMe } from "@workspace/api-client-react";
 import {
   LayoutDashboard, Video, WalletCards, Trophy, FileSignature, LogOut,
   Gem, Crown, Shield, Store, Radio, Gift, Users, Swords, User,
-  CheckCircle, Flame, MessageCircle, Bell, X, Search, Settings
+  CheckCircle, Flame, MessageCircle, Bell, X, Search, Settings, Menu
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -28,6 +28,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
   const [notifications, setNotifications] = useState<Notif[]>([]);
   const [notifUnread, setNotifUnread] = useState(0);
   const [showNotifs, setShowNotifs] = useState(false);
+  const [sidebarOpen, setSidebarOpen] = useState(false);
   const notifRef = useRef<HTMLDivElement>(null);
 
   const fetchCheckin = useCallback(async () => {
@@ -125,7 +126,12 @@ export function Layout({ children }: { children: React.ReactNode }) {
 
   return (
     <div className="flex h-screen overflow-hidden bg-background">
-      <aside className="w-60 flex-shrink-0 border-r border-border glass-panel flex flex-col">
+      {/* Mobile backdrop */}
+      {sidebarOpen && (
+        <div className="fixed inset-0 bg-black/60 backdrop-blur-sm z-30 lg:hidden" onClick={() => setSidebarOpen(false)} />
+      )}
+
+      <aside className={`fixed lg:relative z-40 lg:z-auto w-60 h-full flex-shrink-0 border-r border-border glass-panel flex flex-col transition-transform duration-300 ${sidebarOpen ? "translate-x-0" : "-translate-x-full lg:translate-x-0"}`}>
         {/* Logo */}
         <div className="p-4 border-b border-border flex items-center gap-3">
           <div className="w-9 h-9 rounded-xl bg-primary/20 flex items-center justify-center border border-primary/50 shadow-[0_0_15px_rgba(0,180,255,0.3)]">
@@ -253,9 +259,15 @@ export function Layout({ children }: { children: React.ReactNode }) {
         </div>
       </aside>
 
-      <main className="flex-1 overflow-y-auto relative">
+      <main className="flex-1 overflow-y-auto relative lg:ml-0">
         <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_top_right,_var(--tw-gradient-stops))] from-primary/10 via-background to-background pointer-events-none" />
-        <div className="relative z-10 p-8 h-full">{children}</div>
+        {/* Mobile hamburger */}
+        <button
+          className="lg:hidden fixed top-3.5 left-3.5 z-50 w-9 h-9 flex items-center justify-center rounded-xl bg-card/90 border border-white/15 backdrop-blur-sm shadow-lg"
+          onClick={() => setSidebarOpen(v => !v)}>
+          {sidebarOpen ? <X className="w-4 h-4" /> : <Menu className="w-4 h-4" />}
+        </button>
+        <div className="relative z-10 p-4 lg:p-8 pt-16 lg:pt-8 h-full">{children}</div>
       </main>
     </div>
   );
