@@ -13,7 +13,7 @@ import { useEffect, useRef, useState, useCallback } from "react";
 import {
   Gem, Video, Activity, Dice1, RotateCw, Ticket, HelpCircle,
   Radio, MessageCircle, Users, Send, Gamepad2, Gift, Target, X,
-  Sparkles, Wand2
+  Sparkles, Wand2, Ban, ShieldOff
 } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import { useQueryClient } from "@tanstack/react-query";
@@ -106,6 +106,8 @@ export default function LiveRoom() {
   const [messages, setMessages] = useState<ChatMsg[]>([]);
   const [chatInput, setChatInput] = useState("");
   const [isSending, setIsSending] = useState(false);
+  const [bannedUserIds, setBannedUserIds] = useState<Set<number>>(new Set());
+  const [hoveredMsgId, setHoveredMsgId] = useState<number | null>(null);
   const [activeTab, setActiveTab] = useState<"chat" | "games" | "gifts">("chat");
   const chatEndRef = useRef<HTMLDivElement>(null);
 
@@ -306,6 +308,28 @@ export default function LiveRoom() {
       fetchMessages();
     } catch { toast({ title: "Failed to send", variant: "destructive" }); }
     finally { setIsSending(false); }
+  };
+
+  const banUser = async (targetUserId: number, targetUsername: string) => {
+    if (!userId || !isLive) return;
+    try {
+      await fetch("/api/chat-bans", {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ streamerId: userId, bannedUserId: targetUserId, channelName: CHANNEL }),
+      });
+      setBannedUserIds(prev => new Set([...prev, targetUserId]));
+      setMessages(prev => prev.filter(m => m.userId !== targetUserId));
+      toast({ title: `@${targetUsername} banned`, description: "They can no longer send messages in your stream.", className: "bg-red-500/20 border-red-500 text-red-300" });
+    } catch { toast({ title: "Ban failed", variant: "destructive" }); }
+  };
+
+  const unbanUser = async (targetUserId: number, targetUsername: string) => {
+    if (!userId || !isLive) return;
+    try {
+      await fetch(`/api/chat-bans/${CHANNEL}/${targetUserId}`, { method: "DELETE" });
+      setBannedUserIds(prev => { const s = new Set(prev); s.delete(targetUserId); return s; });
+      toast({ title: `@${targetUsername} unbanned`, description: "They can chat again.", className: "bg-emerald-500/20 border-emerald-500 text-emerald-300" });
+    } catch { toast({ title: "Unban failed", variant: "destructive" }); }
   };
 
   const sendGift = async (gift: GiftItem) => {
@@ -653,10 +677,22 @@ export default function LiveRoom() {
                 {messages.length === 0 ? (
                   <div className="flex flex-col items-center justify-center h-full text-center text-muted-foreground gap-2"><MessageCircle className="w-10 h-10 opacity-20" /><p className="text-xs">No messages yet. Be first!</p></div>
                 ) : messages.map(msg => (
-                  <div key={msg.id} className="text-sm leading-snug" data-testid={`chat-msg-${msg.id}`}>
+                  <div key={msg.id}
+                    className="relative text-sm leading-snug group/msg rounded-lg px-1 py-0.5 hover:bg-white/5 transition-colors"
+                    onMouseEnter={() => setHoveredMsgId(msg.id)}
+                    onMouseLeave={() => setHoveredMsgId(null)}
+                    data-testid={`chat-msg-${msg.id}`}>
                     <button onClick={() => setLocation(`/profile/${msg.username}`)} className={`font-bold mr-1.5 hover:underline cursor-pointer ${getUserColor(msg.userId)}`}>{msg.username}</button>
                     <span className="text-xs text-muted-foreground mr-1.5">{format(new Date(msg.createdAt), "h:mm a")}</span>
                     <span className="text-white/90 break-words">{msg.message}</span>
+                    {isLive && msg.userId !== userId && hoveredMsgId === msg.id && (
+                      <button
+                        onClick={() => bannedUserIds.has(msg.userId) ? unbanUser(msg.userId, msg.username) : banUser(msg.userId, msg.username)}
+                        title={bannedUserIds.has(msg.userId) ? `Unban @${msg.username}` : `Ban @${msg.username} from chat`}
+                        className={`absolute right-1 top-1/2 -translate-y-1/2 p-1 rounded transition-colors ${bannedUserIds.has(msg.userId) ? "text-emerald-400 hover:bg-emerald-500/20" : "text-red-400 hover:bg-red-500/20"}`}>
+                        {bannedUserIds.has(msg.userId) ? <ShieldOff className="w-3.5 h-3.5" /> : <Ban className="w-3.5 h-3.5" />}
+                      </button>
+                    )}
                   </div>
                 ))}
                 <div ref={chatEndRef} />
