@@ -12,6 +12,9 @@ import agoraRouter from "./agora";
 import stripeRouter from "./stripe";
 import twilioRouter from "./twilio";
 import chatRouter from "./chat";
+import agenciesRouter from "./agencies";
+import liveSessionsRouter from "./live_sessions";
+import diamondsRouter from "./diamonds";
 
 const router: IRouter = Router();
 
@@ -28,5 +31,8 @@ router.use("/agora", agoraRouter);
 router.use("/stripe", stripeRouter);
 router.use("/sms", twilioRouter);
 router.use("/chat", chatRouter);
+router.use("/agencies", agenciesRouter);
+router.use("/live-sessions", liveSessionsRouter);
+router.use("/diamonds", diamondsRouter);
 
 export default router;

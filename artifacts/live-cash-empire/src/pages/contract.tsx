@@ -2,10 +2,22 @@ import { useAuth } from "@/lib/auth";
 import { useGetUserContract, useSignContract, getGetUserContractQueryKey } from "@workspace/api-client-react";
 import { Card, CardContent, CardHeader, CardTitle, CardFooter } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
-import { FileSignature, ShieldCheck, Calendar, AlertCircle } from "lucide-react";
+import { Badge } from "@/components/ui/badge";
+import { FileSignature, ShieldCheck, Calendar, AlertCircle, Crown, CheckCircle } from "lucide-react";
 import { format } from "date-fns";
 import { useToast } from "@/hooks/use-toast";
 import { useQueryClient } from "@tanstack/react-query";
+import { useState, useEffect } from "react";
+
+interface AgencyContract {
+  id: number;
+  agencyId: number;
+  contractType: string;
+  terms: string;
+  startDate: string;
+  endDate: string;
+  signed: boolean;
+}
 
 export default function Contract() {
   const { userId } = useAuth();
@@ -14,6 +26,17 @@ export default function Contract() {
 
   const { data: contract, isLoading } = useGetUserContract(userId || 0, { query: { enabled: !!userId } });
   const signMutation = useSignContract();
+
+  const [agencyContracts, setAgencyContracts] = useState<AgencyContract[]>([]);
+  const [signingAgency, setSigningAgency] = useState<number | null>(null);
+
+  useEffect(() => {
+    if (!userId) return;
+    fetch(`/api/contracts/agency/${userId}`)
+      .then(r => r.json())
+      .then(data => setAgencyContracts(Array.isArray(data) ? data : []))
+      .catch(() => {});
+  }, [userId]);
 
   const handleSign = async () => {
     if (!userId) return;
@@ -30,6 +53,30 @@ export default function Contract() {
     }
   };
 
+  const handleSignAgency = async (contractId: number) => {
+    if (!userId) return;
+    setSigningAgency(contractId);
+    try {
+      const res = await fetch(`/api/contracts/${contractId}/sign`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ userId }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error);
+      setAgencyContracts(prev => prev.map(c => c.id === contractId ? { ...c, signed: true } : c));
+      toast({
+        title: "Agency Contract Signed!",
+        description: "Your 1-year agency membership agreement is now active.",
+        className: "bg-emerald-500/20 border-emerald-500 text-emerald-300",
+      });
+    } catch (err: any) {
+      toast({ title: "Signature Failed", description: err?.message, variant: "destructive" });
+    } finally {
+      setSigningAgency(null);
+    }
+  };
+
   if (isLoading) return <div className="p-8 text-center text-muted-foreground">Loading contract details...</div>;
 
   return (
@@ -37,10 +84,69 @@ export default function Contract() {
       <div>
         <h1 className="text-3xl font-bold text-glow-secondary tracking-tight flex items-center gap-3">
           <FileSignature className="w-8 h-8 text-secondary" />
-          Streamer Contract
+          Contracts
         </h1>
-        <p className="text-muted-foreground mt-1">Official partnership agreement.</p>
+        <p className="text-muted-foreground mt-1">Your official partnership and agency agreements — all 1-year terms.</p>
       </div>
+
+      {/* Agency Contracts */}
+      {agencyContracts.length > 0 && (
+        <div className="space-y-4">
+          <h2 className="text-lg font-bold flex items-center gap-2">
+            <Crown className="w-5 h-5 text-secondary" /> Agency Contracts
+          </h2>
+          {agencyContracts.map((ac) => (
+            <Card key={ac.id} className={`glass-panel ${ac.signed ? "border-emerald-500/30" : "border-secondary/30"}`}>
+              <CardHeader className="pb-3">
+                <div className="flex items-center justify-between">
+                  <CardTitle className="text-base flex items-center gap-2">
+                    <Crown className="w-4 h-4 text-secondary" />
+                    Agency Membership Agreement
+                    <Badge variant={ac.signed ? "default" : "secondary"} className={ac.signed ? "bg-emerald-500/20 text-emerald-400 border-emerald-500/30" : ""}>
+                      {ac.signed ? "SIGNED" : "PENDING SIGNATURE"}
+                    </Badge>
+                  </CardTitle>
+                </div>
+                <div className="flex gap-6 text-sm text-muted-foreground mt-1">
+                  <span className="flex items-center gap-1"><Calendar className="w-3 h-3" /> Starts {format(new Date(ac.startDate), "MMM d, yyyy")}</span>
+                  <span className="flex items-center gap-1"><Calendar className="w-3 h-3" /> Expires {format(new Date(ac.endDate), "MMM d, yyyy")}</span>
+                  <span className="font-semibold text-secondary">1-Year Term</span>
+                </div>
+              </CardHeader>
+              <CardContent>
+                <pre className="text-xs text-muted-foreground whitespace-pre-wrap font-mono bg-black/40 rounded-lg p-4 max-h-64 overflow-y-auto border border-white/5 leading-relaxed">
+                  {ac.terms}
+                </pre>
+              </CardContent>
+              {!ac.signed && (
+                <CardFooter className="border-t border-border/50 p-4">
+                  <Button
+                    className="w-full bg-secondary hover:bg-secondary/90 text-secondary-foreground font-bold"
+                    onClick={() => handleSignAgency(ac.id)}
+                    disabled={signingAgency === ac.id}
+                    data-testid={`button-sign-agency-contract-${ac.id}`}
+                  >
+                    <CheckCircle className="w-4 h-4 mr-2" />
+                    {signingAgency === ac.id ? "Signing..." : "I Agree & Sign Agency Contract"}
+                  </Button>
+                </CardFooter>
+              )}
+              {ac.signed && (
+                <CardFooter className="border-t border-emerald-500/20 p-4">
+                  <div className="flex items-center gap-2 text-emerald-400 text-sm">
+                    <ShieldCheck className="w-4 h-4" /> Contract Active — Valid through {format(new Date(ac.endDate), "MMMM d, yyyy")}
+                  </div>
+                </CardFooter>
+              )}
+            </Card>
+          ))}
+        </div>
+      )}
+
+      {/* Standard Streamer Contract */}
+      <h2 className="text-lg font-bold flex items-center gap-2">
+        <FileSignature className="w-5 h-5 text-primary" /> Streamer Contract
+      </h2>
 
       {contract?.signed ? (
         <Card className="glass-panel border-emerald-500/30 bg-emerald-500/5">
@@ -62,6 +168,11 @@ export default function Contract() {
                 <p className="text-xs text-muted-foreground uppercase tracking-widest mb-1">End Date</p>
                 <p className="font-bold text-white">{format(new Date(contract.endDate), "MMM d, yyyy")}</p>
               </div>
+              <div className="w-px bg-border"></div>
+              <div>
+                <p className="text-xs text-muted-foreground uppercase tracking-widest mb-1">Term</p>
+                <p className="font-bold text-secondary">1 Year</p>
+              </div>
             </div>
           </CardContent>
         </Card>
@@ -69,33 +180,37 @@ export default function Contract() {
         <Card className="glass-panel border-primary/30 shadow-[0_0_30px_rgba(0,180,255,0.1)]">
           <CardHeader className="border-b border-border/50 pb-6">
             <CardTitle className="text-2xl text-center">Partnership Agreement</CardTitle>
+            <p className="text-center text-sm text-muted-foreground mt-1">Contract Term: 1 (One) Year</p>
           </CardHeader>
-          <CardContent className="p-8 space-y-8 text-sm leading-relaxed text-muted-foreground">
+          <CardContent className="p-8 space-y-6 text-sm leading-relaxed text-muted-foreground">
             <p>
-              This Live Cash Empire Streamer Agreement is entered into by and between Live Cash Empire ("Platform") and the registered user ("Streamer").
+              This Live Cash Empire Streamer Agreement is entered into by and between Live Cash Empire ("Platform") and the registered user ("Streamer"). This contract is valid for one (1) year from the date of signature.
             </p>
             <div className="space-y-4">
-              <h3 className="text-white font-bold text-base">1. Terms of Engagement</h3>
-              <p>The Streamer agrees to broadcast exclusively on the Platform for a period of 1 year from the date of signature. The Platform agrees to provide the technical infrastructure to monetize broadcasts.</p>
+              <h3 className="text-white font-bold text-base">1. Contract Duration</h3>
+              <p>This agreement is binding for one (1) full year from the date signed. Renewal is subject to mutual agreement at expiration.</p>
+
+              <h3 className="text-white font-bold text-base">2. Monthly Payout Schedule</h3>
+              <p>Diamonds accumulated during each calendar month are multiplied by 3, then converted at $0.30 per diamond at month-end. Cashout is only available during the final 3 days of each month.</p>
               
-              <h3 className="text-white font-bold text-base">2. Revenue Share & Payouts</h3>
-              <p>Payouts are calculated based on the Streamer's current Tier at the time of withdrawal. The base conversion rate begins at 40% and scales up to 55% + 20% bonus for Platinum members.</p>
+              <h3 className="text-white font-bold text-base">3. Revenue Share</h3>
+              <p>Payouts are calculated on your monthly diamond accumulation. Formula: <strong className="text-primary">Monthly Diamonds × 3 × $0.30 = Cash Payout</strong>.</p>
               
-              <h3 className="text-white font-bold text-base">3. Prohibited Conduct</h3>
-              <p>Any use of automated bots to farm diamonds, exploit games, or artificially inflate viewer counts will result in immediate termination of this agreement and forfeiture of all balances.</p>
+              <h3 className="text-white font-bold text-base">4. Prohibited Conduct</h3>
+              <p>Any use of automated bots, diamond farming exploits, or artificial inflation of viewer counts will result in immediate termination and forfeiture of all balances.</p>
             </div>
             
-            <div className="p-4 rounded-lg bg-destructive/10 border border-destructive/30 flex items-start gap-3 mt-8">
+            <div className="p-4 rounded-lg bg-destructive/10 border border-destructive/30 flex items-start gap-3">
               <AlertCircle className="w-5 h-5 text-destructive shrink-0 mt-0.5" />
               <p className="text-destructive/90 text-xs">
-                By signing below, you agree to the Terms of Service. This action is legally binding and locks your account to the 1-year exclusive period.
+                By signing below, you agree to a legally binding 1-year contract with LiveCashEmpire.
               </p>
             </div>
           </CardContent>
           <CardFooter className="border-t border-border/50 p-6 flex justify-between items-center bg-black/20">
             <div className="flex items-center gap-2 text-muted-foreground">
               <Calendar className="w-4 h-4" />
-              <span className="text-sm">Valid for 1 Year</span>
+              <span className="text-sm font-semibold text-secondary">1-Year Agreement</span>
             </div>
             <Button 
               size="lg"

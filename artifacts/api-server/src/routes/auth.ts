@@ -2,8 +2,33 @@ import { Router, type IRouter } from "express";
 import { db } from "@workspace/db";
 import { usersTable, leaderboardTable } from "@workspace/db/schema";
 import { eq } from "drizzle-orm";
-import { RegisterBody, LoginBody } from "@workspace/api-zod";
 import crypto from "crypto";
+
+function getAge(dob: string): number {
+  const birth = new Date(dob);
+  if (isNaN(birth.getTime())) return -1;
+  const now = new Date();
+  let age = now.getFullYear() - birth.getFullYear();
+  const m = now.getMonth() - birth.getMonth();
+  if (m < 0 || (m === 0 && now.getDate() < birth.getDate())) age--;
+  return age;
+}
+
+function safeUser(user: any) {
+  return {
+    id: user.id,
+    username: user.username,
+    email: user.email || "",
+    diamonds: user.diamonds,
+    balance: user.balance,
+    agencyId: user.agencyId ?? null,
+    stripeAccountId: user.stripeAccountId,
+    role: user.role || "user",
+    emailVerified: user.emailVerified || false,
+    dateOfBirth: user.dateOfBirth || "",
+    phone: user.phone || "",
+  };
+}
 
 const router: IRouter = Router();
 

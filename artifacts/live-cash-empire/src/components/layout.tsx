@@ -1,6 +1,6 @@
 import { Link, useLocation } from "wouter";
 import { useAuth } from "@/lib/auth";
-import { useLogout } from "@workspace/api-client-react";
+import { useLogout, useGetMe } from "@workspace/api-client-react";
 import { 
   LayoutDashboard, 
   Video, 
@@ -8,7 +8,10 @@ import {
   Trophy, 
   FileSignature, 
   LogOut,
-  Gem
+  Gem,
+  Crown,
+  Shield,
+  Store
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 
@@ -16,6 +19,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
   const [location, setLocation] = useLocation();
   const { logout: clearAuth } = useAuth();
   const logoutMutation = useLogout();
+  const { data: user } = useGetMe();
 
   const handleLogout = async () => {
     try {
@@ -30,9 +34,12 @@ export function Layout({ children }: { children: React.ReactNode }) {
   const navItems = [
     { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard },
     { href: "/live", label: "Live Room", icon: Video },
+    { href: "/agencies", label: "Agencies", icon: Crown },
+    { href: "/store", label: "Diamond Store", icon: Store },
     { href: "/wallet", label: "Wallet", icon: WalletCards },
     { href: "/leaderboard", label: "Leaderboard", icon: Trophy },
     { href: "/contract", label: "Contract", icon: FileSignature },
+    ...((user as any)?.role === "admin" ? [{ href: "/admin", label: "Admin Panel", icon: Shield }] : []),
   ];
 
   return (

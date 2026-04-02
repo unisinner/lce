@@ -12,6 +12,9 @@ import LiveRoom from "@/pages/live";
 import Wallet from "@/pages/wallet";
 import Leaderboard from "@/pages/leaderboard";
 import Contract from "@/pages/contract";
+import Agencies from "@/pages/agencies";
+import AdminPanel from "@/pages/admin";
+import DiamondStore from "@/pages/store";
 import { AuthGuard } from "@/lib/auth";
 import { Layout } from "@/components/layout";
 
@@ -50,6 +53,15 @@ function Router() {
       </Route>
       <Route path="/contract">
         <AuthGuard><Layout><Contract /></Layout></AuthGuard>
+      </Route>
+      <Route path="/agencies">
+        <AuthGuard><Layout><Agencies /></Layout></AuthGuard>
+      </Route>
+      <Route path="/store">
+        <AuthGuard><Layout><DiamondStore /></Layout></AuthGuard>
+      </Route>
+      <Route path="/admin">
+        <AuthGuard><Layout><AdminPanel /></Layout></AuthGuard>
       </Route>
 
       <Route component={NotFound} />

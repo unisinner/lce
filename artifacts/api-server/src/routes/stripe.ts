@@ -104,4 +104,79 @@ router.post("/payout", async (req, res) => {
   });
 });
 
+// Month-end payout: monthly_diamonds × 3 × $0.30
+router.post("/monthly-payout", async (req, res) => {
+  const { userId } = req.body;
+  if (!userId) { res.status(400).json({ error: "userId required" }); return; }
+
+  const [user] = await db.select().from(usersTable).where(eq(usersTable.id, Number(userId))).limit(1);
+  if (!user) { res.status(404).json({ error: "User not found" }); return; }
+
+  if (!user.stripeAccountId) {
+    res.status(400).json({ error: "No Stripe account connected. Please connect your account first." }); return;
+  }
+
+  const monthlyDiamonds = (user as any).monthlyDiamonds || 0;
+  if (monthlyDiamonds === 0) {
+    res.status(400).json({ error: "No monthly diamonds accumulated yet." }); return;
+  }
+
+  // Check month-end window (last 3 days of month)
+  const now = new Date();
+  const lastDayOfMonth = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate();
+  const currentDay = now.getDate();
+  const isMonthEnd = currentDay >= lastDayOfMonth - 2;
+
+  if (!isMonthEnd) {
+    const daysLeft = lastDayOfMonth - currentDay;
+    res.status(400).json({ error: `Cashout is only available during the last 3 days of the month. ${daysLeft} day(s) remaining.` }); return;
+  }
+
+  // Check if already paid this month
+  const currentMonth = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`;
+  if ((user as any).lastPayoutMonth === currentMonth) {
+    res.status(400).json({ error: "You have already received your payout for this month." }); return;
+  }
+
+  // Formula: monthly_diamonds × 3 × $0.30 = cash in dollars
+  const multiplied = monthlyDiamonds * 3;
+  const cashAmountDollars = parseFloat((multiplied * 0.30).toFixed(2));
+  const cashAmountCents = Math.round(cashAmountDollars * 100);
+
+  if (cashAmountCents < 100) {
+    res.status(400).json({ error: "Minimum payout is $1.00. Earn more diamonds this month." }); return;
+  }
+
+  const transfer = await stripe.transfers.create({
+    amount: cashAmountCents,
+    currency: "usd",
+    destination: user.stripeAccountId,
+    description: `LiveCashEmpire monthly payout — ${user.username} (${monthlyDiamonds.toLocaleString()} diamonds × 3 × $0.30)`,
+  });
+
+  await db.update(usersTable).set({
+    monthlyDiamonds: 0,
+    lastPayoutMonth: currentMonth,
+    balance: user.balance + cashAmountCents,
+  } as any).where(eq(usersTable.id, Number(userId)));
+
+  await db.insert(transactionsTable).values({
+    userId: Number(userId),
+    diamondsChange: 0,
+    description: `Month-end payout: ${monthlyDiamonds.toLocaleString()} × 3 × $0.30 = $${cashAmountDollars}`,
+  });
+
+  if (user.phone) {
+    sendPayoutSms(user.phone, user.username, cashAmountDollars.toFixed(2), "Monthly").catch(() => {});
+  }
+
+  res.json({
+    success: true,
+    transferId: transfer.id,
+    monthlyDiamonds,
+    multiplied,
+    cashAmount: cashAmountDollars.toFixed(2),
+  });
+});
+
 export default router;

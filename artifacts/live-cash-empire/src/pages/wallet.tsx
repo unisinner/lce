@@ -1,13 +1,22 @@
 import { useAuth } from "@/lib/auth";
-import { useGetMe, useGetUserTransactions, useCalculatePayout, getGetMeQueryKey, getGetUserTransactionsQueryKey } from "@workspace/api-client-react";
+import { useGetMe, useGetUserTransactions, getGetMeQueryKey, getGetUserTransactionsQueryKey } from "@workspace/api-client-react";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Gem, ArrowUpRight, ArrowDownRight, Wallet, DollarSign, Link as LinkIcon, CheckCircle, Phone, Bell, MessageSquare } from "lucide-react";
+import { Gem, ArrowUpRight, ArrowDownRight, Wallet, DollarSign, Link as LinkIcon, CheckCircle, Phone, Bell, MessageSquare, Calendar, TrendingUp, Lock, AlertCircle } from "lucide-react";
 import { format } from "date-fns";
 import { useToast } from "@/hooks/use-toast";
 import { useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
+import { useState, useMemo } from "react";
+
+function getMonthEndInfo() {
+  const now = new Date();
+  const lastDay = new Date(now.getFullYear(), now.getMonth() + 1, 0);
+  const daysLeft = lastDay.getDate() - now.getDate();
+  const isMonthEnd = daysLeft <= 2;
+  const monthName = now.toLocaleDateString("en-US", { month: "long", year: "numeric" });
+  return { lastDay, daysLeft, isMonthEnd, monthName };
+}
 
 export default function WalletPage() {
   const { userId } = useAuth();
@@ -17,10 +26,14 @@ export default function WalletPage() {
   const { data: user, refetch: refetchUser } = useGetMe();
   const { data: transactions } = useGetUserTransactions(userId || 0, { query: { enabled: !!userId } });
 
-  const calculateMutation = useCalculatePayout();
-  const [payoutResult, setPayoutResult] = useState<any>(null);
   const [connectLoading, setConnectLoading] = useState(false);
   const [payoutLoading, setPayoutLoading] = useState(false);
+
+  const monthInfo = useMemo(() => getMonthEndInfo(), []);
+
+  const monthlyDiamonds = (user as any)?.monthlyDiamonds || 0;
+  const multiplied = monthlyDiamonds * 3;
+  const cashValue = (multiplied * 0.30).toFixed(2);
 
   const [phoneInput, setPhoneInput] = useState("");
   const [otpInput, setOtpInput] = useState("");
@@ -28,13 +41,28 @@ export default function WalletPage() {
   const [phoneLoading, setPhoneLoading] = useState(false);
   const [testSmsLoading, setTestSmsLoading] = useState(false);
 
-  const handleCalculate = async () => {
+  const handleMonthlyPayout = async () => {
     if (!userId) return;
+    setPayoutLoading(true);
     try {
-      const res = await calculateMutation.mutateAsync({ data: { userId } });
-      setPayoutResult(res);
+      const res = await fetch("/api/stripe/monthly-payout", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ userId }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error);
+      toast({
+        title: "Monthly Payout Processed!",
+        description: `$${data.cashAmount} transferred to your Stripe account. Your monthly diamonds have been reset.`,
+        className: "bg-emerald-500/20 border-emerald-500 text-emerald-300",
+      });
+      refetchUser();
+      if (userId) queryClient.invalidateQueries({ queryKey: getGetUserTransactionsQueryKey(userId) });
     } catch (err: any) {
-      toast({ title: "Calculation Failed", description: err?.message || "Could not calculate payout", variant: "destructive" });
+      toast({ title: "Payout Failed", description: err?.message, variant: "destructive" });
+    } finally {
+      setPayoutLoading(false);
     }
   };
 
@@ -121,33 +149,6 @@ export default function WalletPage() {
     }
   };
 
-  const handleCashOut = async () => {
-    if (!userId) return;
-    setPayoutLoading(true);
-    try {
-      const res = await fetch("/api/stripe/payout", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ userId }),
-      });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || "Payout failed");
-
-      toast({
-        title: "Payout Successful!",
-        description: `$${(data.amountCents / 100).toFixed(2)} has been transferred to your Stripe account.`,
-        className: "bg-emerald-500/20 border-emerald-500 text-emerald-500",
-      });
-      setPayoutResult(null);
-      refetchUser();
-      if (userId) queryClient.invalidateQueries({ queryKey: getGetUserTransactionsQueryKey(userId) });
-    } catch (err: any) {
-      toast({ title: "Payout Failed", description: err?.message, variant: "destructive" });
-    } finally {
-      setPayoutLoading(false);
-    }
-  };
-
   const hasStripeAccount = !!user?.stripeAccountId;
 
   return (
@@ -164,62 +165,70 @@ export default function WalletPage() {
           <CardHeader>
             <CardTitle className="flex items-center gap-2 text-muted-foreground">
               <Wallet className="w-5 h-5" />
-              Available Balance
+              Diamond Balance
             </CardTitle>
           </CardHeader>
-          <CardContent>
-            <div className="flex flex-col md:flex-row md:items-end justify-between gap-6">
-              <div className="text-6xl font-bold text-glow-primary flex items-center gap-4">
-                {user?.diamonds?.toLocaleString() || 0}
-                <Gem className="w-10 h-10 text-primary" />
-              </div>
-              <Button
-                size="lg"
-                className="bg-emerald-500 hover:bg-emerald-600 text-white font-bold shadow-[0_0_20px_rgba(16,185,129,0.3)]"
-                onClick={handleCalculate}
-                disabled={calculateMutation.isPending}
-                data-testid="button-calculate-payout"
-              >
-                <DollarSign className="w-5 h-5 mr-2" />
-                Calculate Cash Value
-              </Button>
+          <CardContent className="space-y-6">
+            <div className="text-6xl font-bold text-glow-primary flex items-center gap-4">
+              {user?.diamonds?.toLocaleString() || 0}
+              <Gem className="w-10 h-10 text-primary" />
             </div>
 
-            {payoutResult && (
-              <div className="mt-8 p-6 rounded-xl border border-emerald-500/30 bg-emerald-500/5 animate-in slide-in-from-top-4">
-                <h3 className="text-lg font-bold text-emerald-500 mb-4">Payout Estimate</h3>
-                <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-6">
-                  <div>
-                    <p className="text-sm text-muted-foreground">Tier</p>
-                    <p className="font-bold text-white capitalize">{payoutResult.tier}</p>
-                  </div>
-                  <div>
-                    <p className="text-sm text-muted-foreground">Conversion Rate</p>
-                    <p className="font-bold text-white">{(payoutResult.rate * 100).toFixed(0)}%</p>
-                  </div>
-                  <div>
-                    <p className="text-sm text-muted-foreground">Diamonds</p>
-                    <p className="font-bold text-white">{payoutResult.diamonds?.toLocaleString()}</p>
-                  </div>
-                  <div>
-                    <p className="text-sm text-muted-foreground">Cash Value</p>
-                    <p className="text-2xl font-bold text-emerald-500">${payoutResult.cashAmount}</p>
-                  </div>
+            {/* Monthly Cashout Section */}
+            <div className="p-5 rounded-xl border border-emerald-500/30 bg-emerald-500/5 space-y-4">
+              <div className="flex items-center gap-2">
+                <Calendar className="w-5 h-5 text-emerald-400" />
+                <h3 className="font-bold text-emerald-400">Monthly Payout — {monthInfo.monthName}</h3>
+              </div>
+
+              <div className="grid grid-cols-3 gap-3 text-center">
+                <div className="p-3 rounded-lg bg-black/30 border border-white/5">
+                  <p className="text-xs text-muted-foreground mb-1">Monthly Earned</p>
+                  <p className="font-bold text-white flex items-center justify-center gap-1">
+                    {monthlyDiamonds.toLocaleString()} <Gem className="w-3 h-3 text-primary" />
+                  </p>
                 </div>
-                {hasStripeAccount ? (
+                <div className="p-3 rounded-lg bg-black/30 border border-white/5">
+                  <p className="text-xs text-muted-foreground mb-1">× 3 Multiplied</p>
+                  <p className="font-bold text-primary flex items-center justify-center gap-1">
+                    {multiplied.toLocaleString()} <TrendingUp className="w-3 h-3" />
+                  </p>
+                </div>
+                <div className="p-3 rounded-lg bg-black/30 border border-white/5">
+                  <p className="text-xs text-muted-foreground mb-1">Cash Value</p>
+                  <p className="text-xl font-bold text-emerald-400">${cashValue}</p>
+                </div>
+              </div>
+
+              <div className="text-xs text-muted-foreground bg-black/20 rounded-lg p-3">
+                Formula: Monthly Diamonds × 3 × $0.30 = Payout
+              </div>
+
+              {monthInfo.isMonthEnd ? (
+                hasStripeAccount ? (
                   <Button
-                    className="w-full bg-emerald-500 hover:bg-emerald-600 text-white"
-                    onClick={handleCashOut}
-                    disabled={payoutLoading}
-                    data-testid="button-confirm-cashout"
+                    className="w-full bg-emerald-500 hover:bg-emerald-600 text-white font-bold shadow-[0_0_20px_rgba(16,185,129,0.3)]"
+                    onClick={handleMonthlyPayout}
+                    disabled={payoutLoading || monthlyDiamonds === 0}
+                    data-testid="button-monthly-cashout"
                   >
-                    {payoutLoading ? "Processing..." : "Confirm Cash Out via Stripe"}
+                    <DollarSign className="w-4 h-4 mr-2" />
+                    {payoutLoading ? "Processing..." : `Cash Out $${cashValue} via Stripe`}
                   </Button>
                 ) : (
-                  <p className="text-center text-sm text-amber-400">Connect your Stripe account first to cash out.</p>
-                )}
-              </div>
-            )}
+                  <div className="flex items-center gap-2 p-3 rounded-lg bg-amber-500/10 border border-amber-500/30 text-sm text-amber-300">
+                    <AlertCircle className="w-4 h-4 flex-shrink-0" />
+                    Connect your Stripe account to cash out at month-end.
+                  </div>
+                )
+              ) : (
+                <div className="flex items-center gap-2 p-3 rounded-lg bg-white/5 border border-white/10 text-sm text-muted-foreground">
+                  <Lock className="w-4 h-4 flex-shrink-0" />
+                  Cashout unlocks in <span className="font-bold text-white ml-1">{monthInfo.daysLeft} day{monthInfo.daysLeft !== 1 ? "s" : ""}</span>
+                  &nbsp;(last 3 days of month)
+                </div>
+              )}
+            </div>
           </CardContent>
         </Card>
 

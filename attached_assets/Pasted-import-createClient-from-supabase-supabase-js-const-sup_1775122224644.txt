@@ -1,0 +1,252 @@
+import { createClient } from "@supabase/supabase-js";
+
+const supabaseUrl = process.env.REACT_APP_SUPABASE_URL;
+const supabaseAnonKey = process.env.REACT_APP_SUPABASE_ANON_KEY;
+
+export const supabase = createClient(supabaseUrl, supabaseAnonKey);
+
+Backend: /server/supabaseClient.js
+
+import { createClient } from "@supabase/supabase-js";
+
+const supabaseUrl = process.env.SUPABASE_URL;
+const supabaseServiceKey = process.env.SUPABASE_SERVICE_KEY;
+
+export const supabase = createClient(supabaseUrl, supabaseServiceKey);
+3️⃣ Diamond Purchase System
+
+Backend: /server/routes/diamondPurchase.js
+
+import express from "express";
+import { supabase } from "../supabaseClient.js";
+import Stripe from "stripe";
+
+const router = express.Router();
+const stripe = new Stripe(process.env.STRIPE_SECRET_KEY);
+
+router.post("/buy", async (req, res) => {
+  const { userId, diamondAmount, paymentMethodId } = req.body;
+
+  try {
+    const paymentIntent = await stripe.paymentIntents.create({
+      amount: diamondAmount * 100,
+      currency: "usd",
+      payment_method: paymentMethodId,
+      confirm: true,
+    });
+
+    const { data, error } = await supabase
+      .from("users")
+      .select("diamonds")
+      .eq("id", userId)
+      .single();
+
+    if (error) return res.status(400).json({ error });
+
+    const newDiamonds = data.diamonds + diamondAmount;
+
+    await supabase.from("users").update({ diamonds: newDiamonds }).eq("id", userId);
+
+    res.json({ success: true, diamonds: newDiamonds });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+export default router;
+
+Frontend: /client/src/pages/DiamondStore.js
+
+import React, { useState } from "react";
+import axios from "axios";
+
+export default function DiamondStore({ userId }) {
+  const [diamonds, setDiamonds] = useState(0);
+  const [amount, setAmount] = useState(10);
+
+  const buyDiamonds = async () => {
+    try {
+      const { data } = await axios.post("/api/diamondPurchase/buy", {
+        userId,
+        diamondAmount: amount,
+        paymentMethodId: "pm_card_visa", // Replace with actual Stripe PM
+      });
+      setDiamonds(data.diamonds);
+      alert("Purchase successful!");
+    } catch (err) {
+      alert(err.response?.data?.error || "Purchase failed!");
+    }
+  };
+
+  return (
+    <div>
+      <h2>💎 Diamond Store</h2>
+      <p>Your Diamonds: {diamonds}</p>
+      <input type="number" value={amount} onChange={(e) => setAmount(Number(e.target.value))} />
+      <button onClick={buyDiamonds}>Buy Diamonds</button>
+    </div>
+  );
+}
+4️⃣ Live Games Backend
+
+/server/routes/liveGames.js
+
+import express from "express";
+import { supabase } from "../supabaseClient.js";
+
+const router = express.Router();
+
+// Lottery Entry
+router.post("/lottery", async (req, res) => {
+  const { userId, liveId, entryDiamonds } = req.body;
+  const { data: user } = await supabase.from("users").select("diamonds").eq("id", userId).single();
+
+  if (user.diamonds < entryDiamonds) return res.status(400).json({ error: "Not enough diamonds" });
+
+  await supabase.from("users").update({ diamonds: user.diamonds - entryDiamonds }).eq("id", userId);
+  await supabase.from("live_lottery_entries").insert({ user_id: userId, live_id: liveId, entryDiamonds });
+
+  res.json({ success: true, message: "Entered lottery!" });
+});
+
+// Spin Wheel
+router.post("/spin", async (req, res) => {
+  const { userId, cost } = req.body;
+  const { data: user } = await supabase.from("users").select("diamonds").eq("id", userId).single();
+
+  if (user.diamonds < cost) return res.status(400).json({ error: "Not enough diamonds" });
+
+  await supabase.from("users").update({ diamonds: user.diamonds - cost }).eq("id", userId);
+
+  const rewards = [5, 10, 20, 50, 100];
+  const reward = rewards[Math.floor(Math.random() * rewards.length)];
+  await supabase.from("users").update({ diamonds: user.diamonds + reward }).eq("id", userId);
+
+  res.json({ reward });
+});
+
+export default router;
+
+Frontend Lottery & Spin Wheel: /client/src/pages/LiveLottery.js and /client/src/pages/SpinWheel.js
+(Code is like the previous examples; ready to plug in.)
+
+5️⃣ Leaderboards
+
+/client/src/pages/Leaderboard.js
+
+import React, { useEffect, useState } from "react";
+import { supabase } from "../supabaseClient";
+
+export default function Leaderboard() {
+  const [leaders, setLeaders] = useState([]);
+
+  const fetchLeaders = async () => {
+    const { data } = await supabase
+      .from("users")
+      .select("id, username, diamonds")
+      .order("diamonds", { ascending: false })
+      .limit(10);
+    setLeaders(data);
+  };
+
+  useEffect(() => {
+    fetchLeaders();
+  }, []);
+
+  return (
+    <div>
+      <h2>🏆 Leaderboard</h2>
+      {leaders.map((u, i) => (
+        <p key={u.id}>{i + 1}. {u.username} — {u.diamonds} Diamonds</p>
+      ))}
+    </div>
+  );
+}
+6️⃣ Admin Dashboard
+
+/client/src/pages/AdminDashboard.js
+
+import React, { useEffect, useState } from "react";
+import { supabase } from "../supabaseClient";
+
+export default function AdminDashboard() {
+  const [violations, setViolations] = useState([]);
+
+  const fetchViolations = async () => {
+    const { data } = await supabase.from("live_violations").select("*");
+    setViolations(data || []);
+  };
+
+  const unbanUser = async (userId) => {
+    await supabase.from("users").update({ banned_until: null }).eq("id", userId);
+    fetchViolations();
+  };
+
+  useEffect(() => {
+    fetchViolations();
+  }, []);
+
+  return (
+    <div>
+      <h2>⚡ Live Violations</h2>
+      {violations.map(v => (
+        <div key={v.id} style={{ marginBottom: "10px", border: "1px solid #ccc", padding: "10px" }}>
+          <p>User: {v.user_id}</p>
+          <p>Type: {v.violation_type}</p>
+          <p>Details: {v.details}</p>
+          <p>Date: {new Date(v.created_at).toLocaleString()}</p>
+          <button onClick={() => unbanUser(v.user_id)}>Unban</button>
+        </div>
+      ))}
+    </div>
+  );
+}
+7️⃣ Moderation
+
+/server/routes/moderation.js (using OpenAI)
+
+import express from "express";
+import OpenAI from "openai";
+import { supabase } from "../supabaseClient.js";
+
+const router = express.Router();
+const openai = new OpenAI({ apiKey: process.env.OPENAI_API_KEY });
+
+router.post("/checkMessage", async (req, res) => {
+  const { userId, liveId, message } = req.body;
+
+  const response = await openai.moderations.create({
+    model: "omni-moderation-latest",
+    input: message
+  });
+
+  const categories = response.results[0].categories;
+  if (categories.hate || categories.harassment || categories.self_harm) {
+    const bannedUntil = new Date();
+    bannedUntil.setDate(bannedUntil.getDate() + 30);
+    await supabase.from("users").update({ banned_until: bannedUntil }).eq("id", userId);
+    await supabase.from("live_violations").insert([{ user_id: userId, live_id: liveId, violation_type: "hate_speech", details: message }]);
+    return res.json({ violation: true });
+  }
+
+  res.json({ violation: false });
+});
+
+export default router;
+✅ Next Steps to Run on Replit
+Create a new Node.js + React Replit.
+Add Supabase environment variables:
+REACT_APP_SUPABASE_URL
+REACT_APP_SUPABASE_ANON_KEY
+SUPABASE_SERVICE_KEY
+STRIPE_SECRET_KEY
+OPENAI_API_KEY
+Copy client/ and server/ folders.
+Install dependencies:
+pnpm install express @supabase/supabase-js stripe openai axios react-router-dom
+Start backend + frontend.
+Test Diamond Store → Live Games → Leaderboard → Admin Dashboard.
+
+If you want, I can also add the full Socket.io live integration so that lotteries, spins, leaderboards, and live notifications update instantly for all viewers — this will make your app fully interactive like Bigo.
+
+Do you want me to do that next?
