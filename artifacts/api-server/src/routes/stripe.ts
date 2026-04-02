@@ -3,6 +3,7 @@ import Stripe from "stripe";
 import { db } from "@workspace/db";
 import { usersTable, transactionsTable } from "@workspace/db/schema";
 import { eq } from "drizzle-orm";
+import { sendPayoutSms } from "../services/twilio";
 
 const router: IRouter = Router();
 
@@ -90,6 +91,10 @@ router.post("/payout", async (req, res) => {
     diamondsChange: -user.diamonds,
     description: `Stripe payout: $${(cashAmountCents / 100).toFixed(2)} (${tier.name} tier)`,
   });
+
+  if (user.phone) {
+    sendPayoutSms(user.phone, user.username, (cashAmountCents / 100).toFixed(2), tier.name).catch(() => {});
+  }
 
   res.json({
     success: true,

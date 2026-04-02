@@ -2,6 +2,7 @@ import { Router, type IRouter } from "express";
 import { db } from "@workspace/db";
 import { usersTable, transactionsTable, leaderboardTable, jackpotsTable, jackpotEntriesTable } from "@workspace/db/schema";
 import { eq, sql } from "drizzle-orm";
+import { sendJackpotWinSms } from "../services/twilio";
 import {
   SpinWheelBody,
   AnswerTriviaBody,
@@ -179,6 +180,10 @@ router.post("/jackpot/draw", async (req, res) => {
   const prize = jackpot.totalPool;
   await db.update(jackpotsTable).set({ winnerId: winner.userId }).where(eq(jackpotsTable.id, jackpotId));
   await addDiamonds(winner.userId, prize, `Jackpot winner! Won ${prize} diamonds`);
+
+  if (winnerUser?.phone) {
+    sendJackpotWinSms(winnerUser.phone, winnerUser.username, prize).catch(() => {});
+  }
 
   res.json({
     winnerId: winner.userId,

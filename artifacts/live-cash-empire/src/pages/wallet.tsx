@@ -2,7 +2,8 @@ import { useAuth } from "@/lib/auth";
 import { useGetMe, useGetUserTransactions, useCalculatePayout, getGetMeQueryKey, getGetUserTransactionsQueryKey } from "@workspace/api-client-react";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
-import { Gem, ArrowUpRight, ArrowDownRight, Wallet, DollarSign, Link as LinkIcon, CheckCircle } from "lucide-react";
+import { Input } from "@/components/ui/input";
+import { Gem, ArrowUpRight, ArrowDownRight, Wallet, DollarSign, Link as LinkIcon, CheckCircle, Phone, Bell, MessageSquare } from "lucide-react";
 import { format } from "date-fns";
 import { useToast } from "@/hooks/use-toast";
 import { useQueryClient } from "@tanstack/react-query";
@@ -21,6 +22,12 @@ export default function WalletPage() {
   const [connectLoading, setConnectLoading] = useState(false);
   const [payoutLoading, setPayoutLoading] = useState(false);
 
+  const [phoneInput, setPhoneInput] = useState("");
+  const [otpInput, setOtpInput] = useState("");
+  const [phoneStep, setPhoneStep] = useState<"idle" | "otp">("idle");
+  const [phoneLoading, setPhoneLoading] = useState(false);
+  const [testSmsLoading, setTestSmsLoading] = useState(false);
+
   const handleCalculate = async () => {
     if (!userId) return;
     try {
@@ -28,6 +35,67 @@ export default function WalletPage() {
       setPayoutResult(res);
     } catch (err: any) {
       toast({ title: "Calculation Failed", description: err?.message || "Could not calculate payout", variant: "destructive" });
+    }
+  };
+
+  const handleSavePhone = async () => {
+    if (!userId) return;
+    setPhoneLoading(true);
+    try {
+      const res = await fetch("/api/sms/save-phone", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ userId, phone: phoneInput }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error);
+      setPhoneStep("otp");
+      toast({ title: "Code Sent!", description: "Check your phone for the 6-digit verification code." });
+    } catch (err: any) {
+      toast({ title: "Error", description: err?.message, variant: "destructive" });
+    } finally {
+      setPhoneLoading(false);
+    }
+  };
+
+  const handleVerifyOtp = async () => {
+    if (!userId) return;
+    setPhoneLoading(true);
+    try {
+      const res = await fetch("/api/sms/verify-phone", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ userId, code: otpInput }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error);
+      setPhoneStep("idle");
+      setOtpInput("");
+      refetchUser();
+      toast({ title: "Phone Verified!", description: "You'll now receive jackpot & payout SMS alerts.", className: "bg-emerald-500/20 border-emerald-500 text-emerald-500" });
+    } catch (err: any) {
+      toast({ title: "Invalid Code", description: err?.message, variant: "destructive" });
+    } finally {
+      setPhoneLoading(false);
+    }
+  };
+
+  const handleTestSms = async () => {
+    if (!userId) return;
+    setTestSmsLoading(true);
+    try {
+      const res = await fetch("/api/sms/test-sms", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ userId }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error);
+      toast({ title: "Test SMS Sent!", description: data.message, className: "bg-emerald-500/20 border-emerald-500 text-emerald-500" });
+    } catch (err: any) {
+      toast({ title: "Error", description: err?.message, variant: "destructive" });
+    } finally {
+      setTestSmsLoading(false);
     }
   };
 
@@ -191,6 +259,100 @@ export default function WalletPage() {
           </CardContent>
         </Card>
       </div>
+
+      {/* SMS Notifications Card */}
+      <Card className="glass-panel border-primary/20">
+        <CardHeader>
+          <CardTitle className="flex items-center gap-2">
+            <Bell className="w-5 h-5 text-primary" />
+            SMS Notifications
+          </CardTitle>
+          <CardDescription>Get instant alerts for jackpot wins and payouts</CardDescription>
+        </CardHeader>
+        <CardContent className="space-y-4">
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+            <div className="space-y-3">
+              <div className="flex items-center gap-2 text-sm font-medium">
+                <Phone className="w-4 h-4 text-primary" />
+                {user?.phone ? (
+                  <span className="text-emerald-400 flex items-center gap-1">
+                    <CheckCircle className="w-3 h-3" /> {user.phone}
+                  </span>
+                ) : (
+                  <span className="text-muted-foreground">No phone linked</span>
+                )}
+              </div>
+
+              {phoneStep === "idle" ? (
+                <div className="flex gap-2">
+                  <Input
+                    placeholder="+15551234567"
+                    value={phoneInput}
+                    onChange={e => setPhoneInput(e.target.value)}
+                    className="bg-background/50 border-primary/30 font-mono text-sm"
+                    data-testid="input-phone"
+                  />
+                  <Button
+                    onClick={handleSavePhone}
+                    disabled={phoneLoading || !phoneInput}
+                    className="bg-primary hover:bg-primary/90 text-primary-foreground shrink-0"
+                    data-testid="button-save-phone"
+                  >
+                    {phoneLoading ? "Sending..." : "Send Code"}
+                  </Button>
+                </div>
+              ) : (
+                <div className="space-y-2">
+                  <p className="text-xs text-muted-foreground">Enter the 6-digit code sent to your phone:</p>
+                  <div className="flex gap-2">
+                    <Input
+                      placeholder="123456"
+                      value={otpInput}
+                      onChange={e => setOtpInput(e.target.value)}
+                      maxLength={6}
+                      className="bg-background/50 border-primary/30 font-mono text-center text-lg tracking-widest"
+                      data-testid="input-otp"
+                    />
+                    <Button
+                      onClick={handleVerifyOtp}
+                      disabled={phoneLoading || otpInput.length < 6}
+                      className="bg-emerald-500 hover:bg-emerald-600 text-white shrink-0"
+                      data-testid="button-verify-otp"
+                    >
+                      {phoneLoading ? "Verifying..." : "Verify"}
+                    </Button>
+                  </div>
+                  <button className="text-xs text-muted-foreground underline" onClick={() => setPhoneStep("idle")}>
+                    Use a different number
+                  </button>
+                </div>
+              )}
+            </div>
+
+            <div className="space-y-3">
+              <div className="p-3 rounded-lg bg-black/40 border border-white/5 space-y-2">
+                <p className="text-xs font-medium text-muted-foreground uppercase tracking-wider">You'll receive SMS for:</p>
+                <ul className="text-sm space-y-1.5">
+                  <li className="flex items-center gap-2"><MessageSquare className="w-3 h-3 text-primary" /> Jackpot wins 🎰</li>
+                  <li className="flex items-center gap-2"><MessageSquare className="w-3 h-3 text-emerald-400" /> Stripe payouts 💸</li>
+                </ul>
+              </div>
+              {user?.phone && (
+                <Button
+                  variant="outline"
+                  size="sm"
+                  className="w-full border-primary/30 text-primary hover:bg-primary/10"
+                  onClick={handleTestSms}
+                  disabled={testSmsLoading}
+                  data-testid="button-test-sms"
+                >
+                  {testSmsLoading ? "Sending..." : "Send Test SMS"}
+                </Button>
+              )}
+            </div>
+          </div>
+        </CardContent>
+      </Card>
 
       {/* Transaction History */}
       <Card className="glass-panel border-white/10">

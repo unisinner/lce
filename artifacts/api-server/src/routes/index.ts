@@ -10,6 +10,7 @@ import transactionsRouter from "./transactions";
 import dashboardRouter from "./dashboard";
 import agoraRouter from "./agora";
 import stripeRouter from "./stripe";
+import twilioRouter from "./twilio";
 
 const router: IRouter = Router();
 
@@ -24,5 +25,6 @@ router.use("/transactions", transactionsRouter);
 router.use("/dashboard", dashboardRouter);
 router.use("/agora", agoraRouter);
 router.use("/stripe", stripeRouter);
+router.use("/sms", twilioRouter);
 
 export default router;

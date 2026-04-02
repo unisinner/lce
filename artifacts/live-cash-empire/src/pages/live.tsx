@@ -27,35 +27,71 @@ export default function LiveRoom() {
   const { toast } = useToast();
   const queryClient = useQueryClient();
   const videoRef = useRef<HTMLVideoElement>(null);
-  const [isCameraOn, setIsCameraOn] = useState(false);
-  const [stream, setStream] = useState<MediaStream | null>(null);
+  const [isLive, setIsLive] = useState(false);
+  const [isStarting, setIsStarting] = useState(false);
+
+  const agoraClientRef = useRef<IAgoraRTCClient | null>(null);
+  const videoTrackRef = useRef<ICameraVideoTrack | null>(null);
+  const audioTrackRef = useRef<IMicrophoneAudioTrack | null>(null);
 
   const { data: user } = useGetMe();
   const { data: summary } = useGetDashboardSummary(userId || 0, { query: { enabled: !!userId } });
 
-  const toggleCamera = async () => {
-    if (isCameraOn && stream) {
-      stream.getTracks().forEach(track => track.stop());
-      if (videoRef.current) videoRef.current.srcObject = null;
-      setStream(null);
-      setIsCameraOn(false);
-    } else {
-      try {
-        const mediaStream = await navigator.mediaDevices.getUserMedia({ video: true, audio: false });
-        if (videoRef.current) videoRef.current.srcObject = mediaStream;
-        setStream(mediaStream);
-        setIsCameraOn(true);
-      } catch (err) {
-        toast({ title: "Camera Error", description: "Could not access camera", variant: "destructive" });
-      }
+  const startStream = useCallback(async () => {
+    if (!userId) return;
+    setIsStarting(true);
+    try {
+      const res = await fetch("/api/agora/token", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ channelName: `live_${userId}`, uid: userId }),
+      });
+      const { token, appId, channelName } = await res.json();
+
+      const client = AgoraRTC.createClient({ mode: "live", codec: "vp8" });
+      client.setClientRole("host");
+      agoraClientRef.current = client;
+
+      const [audioTrack, videoTrack] = await AgoraRTC.createMicrophoneAndCameraTracks();
+      audioTrackRef.current = audioTrack;
+      videoTrackRef.current = videoTrack;
+
+      if (videoRef.current) videoTrack.play(videoRef.current);
+
+      await client.join(appId, channelName, token, userId);
+      await client.publish([audioTrack, videoTrack]);
+
+      setIsLive(true);
+      toast({ title: "You are LIVE!", description: "Your stream has started.", className: "bg-emerald-500/20 border-emerald-500 text-emerald-500" });
+    } catch (err: any) {
+      toast({ title: "Stream Error", description: err?.message || "Could not start stream", variant: "destructive" });
+    } finally {
+      setIsStarting(false);
     }
-  };
+  }, [userId, toast]);
+
+  const stopStream = useCallback(async () => {
+    videoTrackRef.current?.stop();
+    videoTrackRef.current?.close();
+    audioTrackRef.current?.stop();
+    audioTrackRef.current?.close();
+    await agoraClientRef.current?.leave();
+    agoraClientRef.current = null;
+    videoTrackRef.current = null;
+    audioTrackRef.current = null;
+    setIsLive(false);
+    toast({ title: "Stream ended", description: "You have gone offline." });
+  }, [toast]);
 
   useEffect(() => {
     return () => {
-      if (stream) stream.getTracks().forEach(track => track.stop());
+      videoTrackRef.current?.stop();
+      videoTrackRef.current?.close();
+      audioTrackRef.current?.stop();
+      audioTrackRef.current?.close();
+      agoraClientRef.current?.leave();
     };
-  }, [stream]);
+  }, []);
 
   const refreshBalance = () => {
     queryClient.invalidateQueries({ queryKey: getGetMeQueryKey() });
@@ -214,19 +250,22 @@ export default function LiveRoom() {
         <div className="lg:col-span-2 flex flex-col gap-6 overflow-hidden">
           <Card className="glass-panel border-primary/30 flex-1 relative overflow-hidden flex flex-col">
             <div className="absolute inset-0 bg-black z-0 flex items-center justify-center">
-              {!isCameraOn && (
+              {!isLive && !isStarting && (
                 <div className="text-center text-muted-foreground">
                   <Video className="w-16 h-16 mx-auto mb-4 opacity-20" />
-                  <p>Camera is off</p>
+                  <p className="text-sm">Click "Go Live" to start broadcasting</p>
+                </div>
+              )}
+              {isStarting && (
+                <div className="text-center text-primary animate-pulse">
+                  <Radio className="w-16 h-16 mx-auto mb-4" />
+                  <p className="text-sm">Connecting to stream...</p>
                 </div>
               )}
             </div>
-            <video 
-              ref={videoRef} 
-              autoPlay 
-              playsInline 
-              muted 
-              className={`w-full h-full object-cover relative z-10 transition-opacity duration-500 ${isCameraOn ? 'opacity-100' : 'opacity-0'}`}
+            <div
+              ref={videoRef as any}
+              className={`w-full h-full object-cover relative z-10 transition-opacity duration-500 ${isLive ? 'opacity-100' : 'opacity-0'}`}
             />
             
             {/* Stream Overlays */}
@@ -242,13 +281,15 @@ export default function LiveRoom() {
             </div>
 
             <div className="absolute bottom-4 left-1/2 -translate-x-1/2 z-20">
-              <Button 
-                onClick={toggleCamera} 
-                variant={isCameraOn ? "destructive" : "default"}
-                className={`rounded-full shadow-lg ${!isCameraOn && 'bg-primary hover:bg-primary/90 text-primary-foreground shadow-[0_0_20px_rgba(0,180,255,0.5)]'}`}
-                data-testid="button-toggle-camera"
+              <Button
+                onClick={isLive ? stopStream : startStream}
+                variant={isLive ? "destructive" : "default"}
+                disabled={isStarting}
+                className={`rounded-full shadow-lg px-6 ${!isLive && 'bg-primary hover:bg-primary/90 text-primary-foreground shadow-[0_0_20px_rgba(0,180,255,0.5)]'}`}
+                data-testid="button-toggle-stream"
               >
-                {isCameraOn ? 'Stop Stream' : 'Start Stream'}
+                <Radio className="w-4 h-4 mr-2" />
+                {isStarting ? 'Connecting...' : isLive ? 'End Stream' : 'Go Live'}
               </Button>
             </div>
           </Card>

@@ -10,6 +10,7 @@ export const usersTable = pgTable("users", {
   balance: integer("balance").notNull().default(0),
   agencyId: integer("agency_id"),
   stripeAccountId: text("stripe_account_id").notNull().default(""),
+  phone: text("phone").default(""),
 });
 
 export const insertUserSchema = createInsertSchema(usersTable).omit({ id: true });
