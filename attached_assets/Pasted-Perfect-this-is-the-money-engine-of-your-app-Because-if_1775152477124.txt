@@ -1,0 +1,565 @@
+Perfect — this is the money engine of your app.
+
+Because if you only build payouts and don’t build the diamond store + gift pricing + profit logic, your app becomes a very expensive charity.
+
+So below is your full Bigo-style monetization system for Replit + Supabase, with:
+
+Diamond purchase store
+Gift shop
+Profit-safe pricing
+Gift → creator diamonds
+Diamond balance tracking
+Viewer purchase packages
+Frontend store UI
+Backend purchase + send gift routes
+💎 HOW YOUR MONEY SYSTEM SHOULD WORK
+Viewers:
+buy diamonds with real money
+use diamonds to send gifts
+gifts convert into creator diamonds
+creators cash out only a percentage
+Your app profits from:
+markup on diamond packages
+gift pricing
+creator payout spread
+premium live features later
+STEP 1 — CREATE THESE SUPABASE TABLES
+
+Go to Supabase → SQL Editor
+Paste this:
+
+-- USER WALLET FIELDS
+alter table users
+add column if not exists viewer_diamonds integer default 0;
+
+-- DIAMOND PURCHASES
+create table if not exists diamond_purchases (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid references users(id) on delete cascade,
+  package_name text,
+  usd_amount numeric not null,
+  diamonds_received integer not null,
+  payment_status text default 'completed',
+  created_at timestamp default now()
+);
+
+-- GIFTS
+create table if not exists gifts (
+  id uuid primary key default gen_random_uuid(),
+  name text not null,
+  image_url text,
+  cost_diamonds integer not null,
+  creator_receive_diamonds integer not null,
+  animation text,
+  created_at timestamp default now()
+);
+
+-- GIFT TRANSACTIONS
+create table if not exists gift_transactions (
+  id uuid primary key default gen_random_uuid(),
+  sender_id uuid references users(id) on delete cascade,
+  receiver_id uuid references users(id) on delete cascade,
+  live_id text,
+  gift_id uuid references gifts(id) on delete cascade,
+  gift_name text,
+  cost_diamonds integer,
+  creator_receive_diamonds integer,
+  created_at timestamp default now()
+);
+STEP 2 — ADD STARTER GIFTS TO YOUR APP
+
+Still in SQL Editor, paste this:
+
+insert into gifts (name, image_url, cost_diamonds, creator_receive_diamonds, animation)
+values
+('Rose', '', 10, 5, 'roseFloat'),
+('Heart', '', 50, 25, 'heartBurst'),
+('Kiss', '', 100, 50, 'kissExplosion'),
+('Crown', '', 500, 250, 'crownDrop'),
+('Sports Car', '', 1000, 500, 'carDrive'),
+('Luxury Yacht', '', 5000, 2500, 'yachtWave'),
+('Private Jet', '', 10000, 5000, 'jetFly'),
+('Galaxy Castle', '', 50000, 25000, 'castleGalaxy');
+STEP 3 — CREATE DIAMOND PACKAGE PRICING LOGIC
+
+Create:
+
+/server/utils/diamondPackages.js
+
+Paste this:
+
+export const DIAMOND_PACKAGES = [
+  { name: "Starter Pack", usd: 0.99, diamonds: 100 },
+  { name: "Mini Fan Pack", usd: 4.99, diamonds: 550 },
+  { name: "Supporter Pack", usd: 9.99, diamonds: 1200 },
+  { name: "VIP Fan Pack", usd: 24.99, diamonds: 3500 },
+  { name: "Big Gifter Pack", usd: 49.99, diamonds: 8000 },
+  { name: "Whale Pack", usd: 99.99, diamonds: 17000 },
+  { name: "Boss Pack", usd: 199.99, diamonds: 38000 },
+  { name: "Legend Pack", usd: 499.99, diamonds: 100000 }
+];
+STEP 4 — CREATE DIAMOND STORE BACKEND ROUTE
+
+Create:
+
+/server/routes/diamondStore.js
+
+Paste this:
+
+import express from "express";
+import { supabase } from "../supabaseClient.js";
+import { DIAMOND_PACKAGES } from "../utils/diamondPackages.js";
+
+const router = express.Router();
+
+/**
+ * GET all diamond packages
+ */
+router.get("/packages", async (req, res) => {
+  res.json(DIAMOND_PACKAGES);
+});
+
+/**
+ * BUY diamonds (manual/fake purchase for now)
+ * Later you can replace with Stripe
+ */
+router.post("/buy", async (req, res) => {
+  const { userId, packageName } = req.body;
+
+  const selectedPackage = DIAMOND_PACKAGES.find(p => p.name === packageName);
+
+  if (!selectedPackage) {
+    return res.status(400).json({ error: "Invalid package" });
+  }
+
+  const { data: user, error } = await supabase
+    .from("users")
+    .select("*")
+    .eq("id", userId)
+    .single();
+
+  if (error || !user) {
+    return res.status(404).json({ error: "User not found" });
+  }
+
+  const newViewerDiamonds = (user.viewer_diamonds || 0) + selectedPackage.diamonds;
+
+  await supabase
+    .from("users")
+    .update({ viewer_diamonds: newViewerDiamonds })
+    .eq("id", userId);
+
+  await supabase.from("diamond_purchases").insert({
+    user_id: userId,
+    package_name: selectedPackage.name,
+    usd_amount: selectedPackage.usd,
+    diamonds_received: selectedPackage.diamonds,
+    payment_status: "completed"
+  });
+
+  // Add to platform wallet earnings
+  const { data: wallet } = await supabase
+    .from("platform_wallet")
+    .select("*")
+    .limit(1)
+    .single();
+
+  if (wallet) {
+    await supabase
+      .from("platform_wallet")
+      .update({
+        available_balance: Number(wallet.available_balance) + Number(selectedPackage.usd),
+        total_earned: Number(wallet.total_earned) + Number(selectedPackage.usd),
+        updated_at: new Date().toISOString()
+      })
+      .eq("id", wallet.id);
+  }
+
+  res.json({
+    success: true,
+    message: "Diamonds added successfully",
+    package: selectedPackage,
+    viewerDiamonds: newViewerDiamonds
+  });
+});
+
+/**
+ * GET user viewer diamond balance
+ */
+router.get("/balance/:userId", async (req, res) => {
+  const { userId } = req.params;
+
+  const { data: user, error } = await supabase
+    .from("users")
+    .select("viewer_diamonds")
+    .eq("id", userId)
+    .single();
+
+  if (error || !user) {
+    return res.status(404).json({ error: "User not found" });
+  }
+
+  res.json({ viewerDiamonds: user.viewer_diamonds || 0 });
+});
+
+export default router;
+STEP 5 — CREATE GIFT SYSTEM BACKEND ROUTE
+
+Create:
+
+/server/routes/giftSystem.js
+
+Paste this:
+
+import express from "express";
+import { supabase } from "../supabaseClient.js";
+
+const router = express.Router();
+
+/**
+ * GET all gifts
+ */
+router.get("/all", async (req, res) => {
+  const { data, error } = await supabase
+    .from("gifts")
+    .select("*")
+    .order("cost_diamonds", { ascending: true });
+
+  if (error) {
+    return res.status(500).json({ error: error.message });
+  }
+
+  res.json(data || []);
+});
+
+/**
+ * SEND gift
+ */
+router.post("/send", async (req, res) => {
+  const { senderId, receiverId, giftId, liveId = null } = req.body;
+
+  const { data: sender } = await supabase
+    .from("users")
+    .select("*")
+    .eq("id", senderId)
+    .single();
+
+  const { data: receiver } = await supabase
+    .from("users")
+    .select("*")
+    .eq("id", receiverId)
+    .single();
+
+  const { data: gift } = await supabase
+    .from("gifts")
+    .select("*")
+    .eq("id", giftId)
+    .single();
+
+  if (!sender || !receiver || !gift) {
+    return res.status(404).json({ error: "Sender, receiver, or gift not found" });
+  }
+
+  if ((sender.viewer_diamonds || 0) < gift.cost_diamonds) {
+    return res.status(400).json({ error: "Not enough diamonds" });
+  }
+
+  const newSenderBalance = (sender.viewer_diamonds || 0) - gift.cost_diamonds;
+  const newReceiverDiamonds = (receiver.diamonds || 0) + gift.creator_receive_diamonds;
+
+  await supabase
+    .from("users")
+    .update({ viewer_diamonds: newSenderBalance })
+    .eq("id", senderId);
+
+  await supabase
+    .from("users")
+    .update({ diamonds: newReceiverDiamonds })
+    .eq("id", receiverId);
+
+  await supabase.from("gift_transactions").insert({
+    sender_id: senderId,
+    receiver_id: receiverId,
+    live_id: liveId,
+    gift_id: gift.id,
+    gift_name: gift.name,
+    cost_diamonds: gift.cost_diamonds,
+    creator_receive_diamonds: gift.creator_receive_diamonds
+  });
+
+  res.json({
+    success: true,
+    message: `${gift.name} sent successfully`,
+    senderViewerDiamonds: newSenderBalance,
+    creatorDiamonds: newReceiverDiamonds,
+    animation: gift.animation
+  });
+});
+
+export default router;
+STEP 6 — CONNECT THESE ROUTES TO YOUR SERVER
+
+Open:
+
+/server/index.js
+
+Add these imports near the top:
+
+import diamondStoreRoutes from "./routes/diamondStore.js";
+import giftSystemRoutes from "./routes/giftSystem.js";
+
+Then add these with your other routes:
+
+app.use("/api/diamondStore", diamondStoreRoutes);
+app.use("/api/giftSystem", giftSystemRoutes);
+STEP 7 — CREATE FRONTEND DIAMOND STORE PAGE
+
+Create:
+
+/client/src/pages/DiamondStore.js
+
+Paste this:
+
+import React, { useEffect, useState } from "react";
+import axios from "axios";
+
+export default function DiamondStore({ userId }) {
+  const [packages, setPackages] = useState([]);
+  const [balance, setBalance] = useState(0);
+  const [message, setMessage] = useState("");
+
+  const loadPackages = async () => {
+    const { data } = await axios.get("/api/diamondStore/packages");
+    setPackages(data);
+  };
+
+  const loadBalance = async () => {
+    const { data } = await axios.get(`/api/diamondStore/balance/${userId}`);
+    setBalance(data.viewerDiamonds || 0);
+  };
+
+  const buyPackage = async (packageName) => {
+    try {
+      const { data } = await axios.post("/api/diamondStore/buy", {
+        userId,
+        packageName
+      });
+
+      setMessage(data.message);
+      loadBalance();
+    } catch (err) {
+      setMessage(err.response?.data?.error || "Purchase failed");
+    }
+  };
+
+  useEffect(() => {
+    loadPackages();
+    loadBalance();
+  }, []);
+
+  return (
+    <div style={{ padding: "20px", color: "white" }}>
+      <h2>💎 Diamond Store</h2>
+      <p><strong>Your Viewer Diamonds:</strong> {balance}</p>
+      {message && <p>{message}</p>}
+
+      <div style={{ display: "grid", gap: "15px" }}>
+        {packages.map((pkg) => (
+          <div
+            key={pkg.name}
+            style={{
+              background: "#1a1a1a",
+              padding: "15px",
+              borderRadius: "14px"
+            }}
+          >
+            <h3>{pkg.name}</h3>
+            <p>{pkg.diamonds} Diamonds</p>
+            <p>${pkg.usd.toFixed(2)}</p>
+            <button
+              onClick={() => buyPackage(pkg.name)}
+              style={{
+                padding: "10px 16px",
+                borderRadius: "10px",
+                border: "none",
+                background: "#ff00aa",
+                color: "white",
+                cursor: "pointer"
+              }}
+            >
+              Buy Now
+            </button>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+STEP 8 — CREATE FRONTEND GIFT SHOP PAGE
+
+Create:
+
+/client/src/pages/GiftShop.js
+
+Paste this:
+
+import React, { useEffect, useState } from "react";
+import axios from "axios";
+
+export default function GiftShop({ senderId, receiverId, liveId }) {
+  const [gifts, setGifts] = useState([]);
+  const [message, setMessage] = useState("");
+
+  const loadGifts = async () => {
+    const { data } = await axios.get("/api/giftSystem/all");
+    setGifts(data);
+  };
+
+  const sendGift = async (giftId) => {
+    try {
+      const { data } = await axios.post("/api/giftSystem/send", {
+        senderId,
+        receiverId,
+        giftId,
+        liveId
+      });
+
+      setMessage(`${data.message} (${data.animation})`);
+    } catch (err) {
+      setMessage(err.response?.data?.error || "Failed to send gift");
+    }
+  };
+
+  useEffect(() => {
+    loadGifts();
+  }, []);
+
+  return (
+    <div style={{ padding: "20px", color: "white" }}>
+      <h2>🎁 Gift Shop</h2>
+      {message && <p>{message}</p>}
+
+      <div style={{ display: "grid", gap: "12px" }}>
+        {gifts.map((gift) => (
+          <div
+            key={gift.id}
+            style={{
+              background: "#1a1a1a",
+              padding: "15px",
+              borderRadius: "14px"
+            }}
+          >
+            <h3>{gift.name}</h3>
+            <p>Cost: 💎 {gift.cost_diamonds}</p>
+            <p>Creator Receives: 💎 {gift.creator_receive_diamonds}</p>
+            <button
+              onClick={() => sendGift(gift.id)}
+              style={{
+                padding: "10px 16px",
+                borderRadius: "10px",
+                border: "none",
+                background: "#00c2ff",
+                color: "white",
+                cursor: "pointer"
+              }}
+            >
+              Send Gift
+            </button>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+STEP 9 — YOUR BUILT-IN MONEY PRICING
+Viewer diamond packages:
+$0.99 → 100 diamonds
+$4.99 → 550 diamonds
+$9.99 → 1,200 diamonds
+$24.99 → 3,500 diamonds
+$49.99 → 8,000 diamonds
+$99.99 → 17,000 diamonds
+$199.99 → 38,000 diamonds
+$499.99 → 100,000 diamonds
+STEP 10 — HOW YOUR APP MAKES PROFIT
+Example:
+
+Viewer buys:
+
+$99.99 Whale Pack
+gets 17,000 viewer diamonds
+
+Viewer sends:
+
+gifts to creator
+
+Creator receives only a reduced creator diamond amount
+
+That means:
+
+Example gift:
+Crown
+viewer pays: 500 diamonds
+creator receives: 250 diamonds
+
+So your platform keeps value in the spread.
+
+That’s exactly the kind of math that keeps live apps alive.
+
+STEP 11 — WHY THIS IS SAFE
+
+This setup protects you because:
+
+viewers spend more than creators cash out
+gifts are not 1:1 payout value
+payouts have:
+admin review
+minimum thresholds
+wallet protection
+manual control
+
+That means your app won’t instantly explode financially.
+
+IMPORTANT: WHAT YOU SHOULD DO NEXT
+
+Now you have:
+
+payout system
+diamond store
+gift shop
+creator earnings
+admin payout approval
+
+But your app still needs one big missing piece:
+
+🎥 LIVE ROOM GIFT BAR + REAL-TIME GIFT POPUPS
+
+That’s the part that makes it feel like a real Bigo app.
+
+That means:
+
+gifts pop up live on screen
+animations appear instantly
+sender name shows
+creator diamond counter updates live
+top gifters rank live
+
+And honestly?
+That’s where your app starts looking expensive.
+
+If you want, I can build you next:
+
+THE FULL BIGO-STYLE LIVE ROOM UI
+
+with:
+
+camera layout
+sexy live app design
+gift bottom bar
+real-time gift animations
+top gifter panel
+live chat
+kick / mute / block buttons
+admin X button next to usernames
+
+That’s the piece that ties everything together.

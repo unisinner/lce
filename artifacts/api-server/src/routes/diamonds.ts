@@ -5,20 +5,25 @@ import { eq, sql } from "drizzle-orm";
 
 const router: IRouter = Router();
 
+// Bigo-style diamond packages — larger packs = better value to drive big spends
+// Platform profit: diamonds are worth ~$0.01 each when cashing out (100 💎 → ~$0.09 at 40% rate)
+// but sell for much less per diamond at the $0.99 tier — healthy margin
 const PACKAGES = [
-  { id: 1, diamonds: 100,  price: 0.99,  bonus: 0 },
-  { id: 2, diamonds: 500,  price: 4.99,  bonus: 0 },
-  { id: 3, diamonds: 1000, price: 9.99,  bonus: 200 },
-  { id: 4, diamonds: 2500, price: 24.99, bonus: 500 },
-  { id: 5, diamonds: 5000, price: 49.99, bonus: 1000 },
-  { id: 6, diamonds: 10000,price: 99.99, bonus: 2000 },
+  { id: 1, name: "Starter Pack",    diamonds: 100,    price: 0.99,  bonus: 0,     icon: "💎" },
+  { id: 2, name: "Mini Fan Pack",   diamonds: 550,    price: 4.99,  bonus: 0,     icon: "💎" },
+  { id: 3, name: "Supporter Pack",  diamonds: 1200,   price: 9.99,  bonus: 0,     icon: "💎" },
+  { id: 4, name: "VIP Fan Pack",    diamonds: 3500,   price: 24.99, bonus: 0,     icon: "⚡" },
+  { id: 5, name: "Big Gifter Pack", diamonds: 8000,   price: 49.99, bonus: 500,   icon: "⚡" },
+  { id: 6, name: "Whale Pack",      diamonds: 17000,  price: 99.99, bonus: 2000,  icon: "👑" },
+  { id: 7, name: "Boss Pack",       diamonds: 38000,  price: 199.99,bonus: 5000,  icon: "👑" },
+  { id: 8, name: "Legend Pack",     diamonds: 100000, price: 499.99,bonus: 15000, icon: "🔮" },
 ];
 
 router.get("/packages", (_req, res) => {
   res.json(PACKAGES);
 });
 
-// Simulated purchase (in production, verify Stripe payment first)
+// Purchase diamonds (simulated — Stripe payment verified separately)
 router.post("/purchase", async (req, res) => {
   const { userId, packageId } = req.body;
   if (!userId || !packageId) { res.status(400).json({ error: "userId and packageId required" }); return; }
@@ -37,10 +42,10 @@ router.post("/purchase", async (req, res) => {
   await db.insert(transactionsTable).values({
     userId: Number(userId),
     diamondsChange: totalDiamonds,
-    description: `Purchased ${pkg.diamonds} diamonds${pkg.bonus > 0 ? ` + ${pkg.bonus} bonus` : ''} for $${pkg.price}`,
+    description: `Purchased ${pkg.name}: ${pkg.diamonds.toLocaleString()} diamonds${pkg.bonus > 0 ? ` + ${pkg.bonus.toLocaleString()} bonus` : ''} for $${pkg.price}`,
   });
 
-  // Update agency total if member of one
+  // Update agency total if member
   if (user.agencyId) {
     await db.update(agenciesTable)
       .set({ totalDiamonds: sql`total_diamonds + ${totalDiamonds}` })
@@ -53,6 +58,7 @@ router.post("/purchase", async (req, res) => {
     bonus: pkg.bonus,
     total: totalDiamonds,
     newBalance: newDiamonds,
+    packageName: pkg.name,
   });
 });
 

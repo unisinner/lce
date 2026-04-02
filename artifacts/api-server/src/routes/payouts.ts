@@ -114,6 +114,40 @@ router.get("/approved", async (_req, res) => {
   res.json(enriched);
 });
 
+// Admin: Deny a payout — refunds diamonds to creator
+router.post("/:id/deny", async (req, res) => {
+  const payoutId = parseInt(req.params.id);
+  const { adminUserId, reason = "Denied by admin" } = req.body;
+
+  const [admin] = await db.select().from(usersTable).where(eq(usersTable.id, Number(adminUserId))).limit(1);
+  if (!admin || admin.role !== "admin") { res.status(403).json({ error: "Admin access required" }); return; }
+
+  const [payout] = await db.select().from(payoutsTable).where(eq(payoutsTable.id, payoutId)).limit(1);
+  if (!payout) { res.status(404).json({ error: "Payout not found" }); return; }
+  if (payout.status !== "pending" && payout.status !== "approved") {
+    res.status(400).json({ error: `Cannot deny a payout with status: ${payout.status}` }); return;
+  }
+
+  // Refund monthly diamonds back to creator
+  const [user] = await db.select().from(usersTable).where(eq(usersTable.id, payout.userId)).limit(1);
+  if (user) {
+    await db.update(usersTable).set({
+      monthlyDiamonds: (user.monthlyDiamonds || 0) + payout.diamonds,
+    } as any).where(eq(usersTable.id, payout.userId));
+  }
+
+  await db.update(payoutsTable).set({ status: "denied", updatedAt: new Date() }).where(eq(payoutsTable.id, payoutId));
+
+  await db.insert(payoutLogsTable).values({
+    userId: payout.userId,
+    payoutId,
+    description: `Payout denied by admin — ${payout.diamonds.toLocaleString()} monthly diamonds refunded. Reason: ${reason}`,
+    amount: payout.cashAmount,
+  });
+
+  res.json({ success: true, diamondsRefunded: payout.diamonds });
+});
+
 // Admin: Approve a payout
 router.post("/:id/approve", async (req, res) => {
   const payoutId = parseInt(req.params.id);

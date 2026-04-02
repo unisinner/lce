@@ -5,6 +5,7 @@ export const giftCatalogTable = pgTable("gift_catalog", {
   name: text("name").notNull(),
   emoji: text("emoji").notNull(),
   price: integer("price").notNull(),
+  creatorReceive: integer("creator_receive").notNull().default(0),
   animationType: text("animation_type").notNull().default("float"),
   color: text("color").notNull().default("#fff"),
 });
