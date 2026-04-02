@@ -4,7 +4,7 @@ import { useLogout, useGetMe } from "@workspace/api-client-react";
 import {
   LayoutDashboard, Video, WalletCards, Trophy, FileSignature, LogOut,
   Gem, Crown, Shield, Store, Radio, Gift, Users, Swords, User,
-  CheckCircle, Flame, MessageCircle, Bell, X
+  CheckCircle, Flame, MessageCircle, Bell, X, Search, Settings
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -107,6 +107,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
 
   const navItems = [
     { href: "/dashboard",   label: "Dashboard",     icon: LayoutDashboard },
+    { href: "/search",      label: "Search",        icon: Search },
     { href: "/explore",     label: "Explore Live",  icon: Radio },
     { href: "/live",        label: "Live Room",     icon: Video },
     { href: "/agencies",    label: "Agencies",      icon: Crown },
@@ -116,6 +117,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
     { href: "/leaderboard", label: "Leaderboard",   icon: Trophy },
     { href: "/referrals",   label: "Referrals",     icon: Gift },
     { href: "/contract",    label: "Contract",      icon: FileSignature },
+    { href: "/settings",    label: "Settings",      icon: Settings },
     ...((user as any)?.role === "admin" ? [{ href: "/admin", label: "Admin Panel", icon: Shield }] : []),
   ];
 

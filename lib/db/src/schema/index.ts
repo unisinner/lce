@@ -17,3 +17,4 @@ export * from "./watchtime";
 export * from "./follows";
 export * from "./messages";
 export * from "./notifications";
+export * from "./chat_bans";

@@ -20,6 +20,10 @@ import ProfilePage from "@/pages/profile";
 import ReferralsPage from "@/pages/referrals";
 import TournamentsPage from "@/pages/tournaments";
 import MessagesPage from "@/pages/messages";
+import SettingsPage from "@/pages/settings";
+import SearchPage from "@/pages/search";
+import ForgotPassword from "@/pages/forgot-password";
+import ResetPassword from "@/pages/reset-password";
 import { AuthGuard } from "@/lib/auth";
 import { Layout } from "@/components/layout";
 
@@ -74,6 +78,15 @@ function Router() {
       <Route path="/messages">
         <AuthGuard><Layout><MessagesPage /></Layout></AuthGuard>
       </Route>
+      <Route path="/settings">
+        <AuthGuard><Layout><SettingsPage /></Layout></AuthGuard>
+      </Route>
+      <Route path="/search">
+        <AuthGuard><Layout><SearchPage /></Layout></AuthGuard>
+      </Route>
+      <Route path="/login" component={Login} />
+      <Route path="/forgot-password" component={ForgotPassword} />
+      <Route path="/reset-password" component={ResetPassword} />
 
       <Route component={NotFound} />
     </Switch>

@@ -27,6 +27,9 @@ import watchtimeRouter from "./watchtime";
 import followsRouter from "./follows";
 import messagesRouter from "./messages";
 import notificationsRouter from "./notifications";
+import authExtraRouter from "./auth_extra";
+import searchRouter from "./search";
+import chatBansRouter from "./chat_bans";
 
 const router: IRouter = Router();
 
@@ -58,5 +61,8 @@ router.use("/watchtime", watchtimeRouter);
 router.use("/follows", followsRouter);
 router.use("/dm", messagesRouter);
 router.use("/notifications", notificationsRouter);
+router.use("/auth", authExtraRouter);
+router.use("/search", searchRouter);
+router.use("/chat-bans", chatBansRouter);
 
 export default router;

@@ -111,13 +111,16 @@ export default function Login() {
               </form>
             </Form>
           </CardContent>
-          <CardFooter className="justify-center border-t border-border/50 pt-6">
+          <CardFooter className="flex flex-col items-center gap-3 border-t border-border/50 pt-6">
             <p className="text-muted-foreground text-sm">
               Don't have an account?{" "}
               <Link href="/signup" className="text-primary hover:text-primary/80 font-medium underline underline-offset-4" data-testid="link-signup">
                 Create one
               </Link>
             </p>
+            <Link href="/forgot-password" className="text-xs text-muted-foreground hover:text-primary transition-colors underline underline-offset-2">
+              Forgot your password?
+            </Link>
           </CardFooter>
         </Card>
       </div>

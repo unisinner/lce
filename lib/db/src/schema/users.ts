@@ -25,6 +25,8 @@ export const usersTable = pgTable("users", {
   watchMinutes: integer("watch_minutes").notNull().default(0),
   bio: text("bio").default(""),
   avatarUrl: text("avatar_url").default(""),
+  resetToken: text("reset_token").default(""),
+  resetTokenExpiry: text("reset_token_expiry").default(""),
 });
 
 export const insertUserSchema = createInsertSchema(usersTable).omit({ id: true });
