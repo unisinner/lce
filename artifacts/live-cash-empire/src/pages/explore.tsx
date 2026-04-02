@@ -2,8 +2,9 @@ import { useEffect, useState, useCallback } from "react";
 import { useLocation } from "wouter";
 import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
-import { Radio, Users, Gem, Search, Flame } from "lucide-react";
+import { Radio, Users, Gem, Search, Eye, User } from "lucide-react";
 import { Input } from "@/components/ui/input";
+import { Button } from "@/components/ui/button";
 
 interface LiveStream {
   id: number;
@@ -84,13 +85,20 @@ export default function ExplorePage() {
           {filtered.map(stream => (
             <Card
               key={stream.id}
-              className="glass-panel border-white/10 hover:border-primary/40 transition-all cursor-pointer group overflow-hidden"
-              onClick={() => setLocation("/live")}
+              className="glass-panel border-white/10 hover:border-primary/40 transition-all group overflow-hidden"
             >
-              <div className="relative h-36 bg-gradient-to-br from-primary/20 via-black to-secondary/20 overflow-hidden">
+              <div
+                className="relative h-36 bg-gradient-to-br from-primary/20 via-black to-secondary/20 overflow-hidden cursor-pointer"
+                onClick={() => setLocation("/live")}
+              >
                 <div className="absolute inset-0 flex items-center justify-center">
                   <div className="text-6xl opacity-20 group-hover:opacity-30 transition-opacity">
                     {LEVEL_EMOJIS[stream.levelLabel] || "🔥"}
+                  </div>
+                </div>
+                <div className="absolute inset-0 bg-black/20 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center">
+                  <div className="bg-red-500/90 text-white text-sm font-bold px-4 py-2 rounded-full flex items-center gap-2">
+                    <Eye className="w-4 h-4" /> Watch Live
                   </div>
                 </div>
                 <div className="absolute top-2 left-2 flex gap-1.5">
@@ -111,17 +119,30 @@ export default function ExplorePage() {
               </div>
               <CardContent className="p-4">
                 <div className="flex items-center gap-3">
-                  <div className="w-10 h-10 rounded-full bg-primary/20 border border-primary/30 flex items-center justify-center text-lg font-bold">
+                  <button
+                    onClick={() => setLocation(`/profile/${stream.username}`)}
+                    className="w-10 h-10 rounded-full bg-primary/20 border border-primary/30 flex items-center justify-center text-lg font-bold hover:ring-2 ring-primary/50 transition-all shrink-0"
+                  >
                     {stream.avatarUrl ? (
                       <img src={stream.avatarUrl} alt={stream.username} className="w-full h-full rounded-full object-cover" />
                     ) : (
                       stream.username[0]?.toUpperCase()
                     )}
-                  </div>
+                  </button>
                   <div className="flex-1 min-w-0">
-                    <p className="font-bold truncate">@{stream.username}</p>
+                    <button
+                      onClick={() => setLocation(`/profile/${stream.username}`)}
+                      className="font-bold truncate block hover:text-primary transition-colors text-left w-full">
+                      @{stream.username}
+                    </button>
                     <p className="text-xs text-muted-foreground truncate">{stream.title || "Live Stream"}</p>
                   </div>
+                  <Button
+                    size="sm" variant="ghost"
+                    className="shrink-0 text-muted-foreground hover:text-white h-8 w-8 p-0"
+                    onClick={() => setLocation(`/profile/${stream.username}`)}>
+                    <User className="w-4 h-4" />
+                  </Button>
                 </div>
               </CardContent>
             </Card>

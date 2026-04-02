@@ -1,11 +1,13 @@
 import { useGetLeaderboard, useGetUserRank } from "@workspace/api-client-react";
 import { useAuth } from "@/lib/auth";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Trophy, Gem, Crown, Medal } from "lucide-react";
+import { Trophy, Gem, Crown, Medal, ExternalLink } from "lucide-react";
 import { Skeleton } from "@/components/ui/skeleton";
+import { useLocation } from "wouter";
 
 export default function Leaderboard() {
   const { userId } = useAuth();
+  const [, setLocation] = useLocation();
   const { data: leaderboard, isLoading } = useGetLeaderboard();
   const { data: userRank } = useGetUserRank(userId || 0, { query: { enabled: !!userId } });
 
@@ -67,20 +69,25 @@ export default function Leaderboard() {
           </div>
         ) : (
           leaderboard.map((entry) => (
-            <div key={entry.userId} className={getRowClass(entry.rank, entry.userId === userId)}>
+            <div
+              key={entry.userId}
+              className={getRowClass(entry.rank, entry.userId === userId) + " cursor-pointer group"}
+              onClick={() => setLocation(`/profile/${entry.username}`)}
+            >
               <div className="flex items-center gap-6">
                 <div className="w-10 flex justify-center">
                   {getRankIcon(entry.rank)}
                 </div>
                 <div className="flex items-center gap-4">
-                  <div className="w-12 h-12 rounded-full bg-secondary/20 flex items-center justify-center border border-secondary/30">
+                  <div className="w-12 h-12 rounded-full bg-secondary/20 flex items-center justify-center border border-secondary/30 group-hover:ring-2 ring-secondary/50 transition-all">
                     <span className="text-xl font-bold text-secondary">{entry.username.charAt(0).toUpperCase()}</span>
                   </div>
                   <div>
-                    <p className="font-bold text-lg text-white">{entry.username}</p>
-                    {entry.userId === userId && (
-                      <span className="text-xs text-primary font-medium tracking-wide">THAT'S YOU</span>
-                    )}
+                    <p className="font-bold text-lg text-white group-hover:text-primary transition-colors">{entry.username}</p>
+                    {entry.userId === userId
+                      ? <span className="text-xs text-primary font-medium tracking-wide">THAT'S YOU</span>
+                      : <span className="text-xs text-muted-foreground group-hover:text-white/60 transition-colors">View profile →</span>
+                    }
                   </div>
                 </div>
               </div>

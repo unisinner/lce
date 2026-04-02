@@ -1,4 +1,5 @@
 import { useAuth } from "@/lib/auth";
+import { useLocation } from "wouter";
 import {
   useGetMe, useGetDashboardSummary, useSpinWheel, useGetTriviaQuestion,
   useAnswerTrivia, useGetCurrentJackpot, useEnterJackpot, useDrawJackpot, useRollDice,
@@ -29,6 +30,7 @@ export default function LiveRoom() {
   const { userId } = useAuth();
   const { toast } = useToast();
   const queryClient = useQueryClient();
+  const [, setLocation] = useLocation();
 
   const videoRef = useRef<HTMLDivElement>(null);
   const [isLive, setIsLive] = useState(false);
@@ -630,7 +632,11 @@ export default function LiveRoom() {
                 ) : (
                   messages.map(msg => (
                     <div key={msg.id} className="text-sm leading-snug" data-testid={`chat-msg-${msg.id}`}>
-                      <span className={`font-bold mr-1.5 ${getUserColor(msg.userId)}`}>{msg.username}</span>
+                      <button
+                        onClick={() => setLocation(`/profile/${msg.username}`)}
+                        className={`font-bold mr-1.5 hover:underline cursor-pointer ${getUserColor(msg.userId)}`}>
+                        {msg.username}
+                      </button>
                       <span className="text-xs text-muted-foreground mr-1.5">{format(new Date(msg.createdAt), "h:mm a")}</span>
                       <span className="text-white/90 break-words">{msg.message}</span>
                     </div>
