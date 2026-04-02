@@ -1,0 +1,867 @@
+Perfect — this is the real backbone of your app.
+
+Because once you add agency contracts + owner dashboards + creator join system + admin override, your app stops feeling like “just a stream app” and starts feeling like a real live-platform business.
+
+So below is your full Bigo-style Agency Contract + Agency Management System for Replit + Supabase.
+
+This gives you:
+
+Agency owner application
+Agency profile creation
+Agency logo + name
+Headcount display
+Creator join requests
+Agency contract signing
+Agency owner dashboard
+Kick creators
+Admin override
+Agency payouts structure support
+🔥 WHAT THIS SYSTEM DOES
+Agency Owners can:
+apply to create an agency
+upload agency name + logo
+manage members
+approve creator join requests
+kick creators
+view headcount
+Creators can:
+request to join an agency
+sign an agency agreement
+be accepted / denied
+Admin can:
+override agency profiles
+remove members
+edit agency info
+control agency owners
+STEP 1 — UPDATE SUPABASE TABLES
+
+Go to Supabase → SQL Editor
+Paste this:
+
+-- Update agencies table
+alter table agencies
+add column if not exists description text,
+add column if not exists is_verified boolean default false,
+add column if not exists headcount integer default 0;
+
+-- Agency join requests
+create table if not exists agency_join_requests (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid references users(id) on delete cascade,
+  agency_id uuid references agencies(id) on delete cascade,
+  message text,
+  status text default 'pending', -- pending / approved / denied
+  created_at timestamp default now()
+);
+
+-- Agency owner applications
+create table if not exists agency_owner_applications (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid references users(id) on delete cascade,
+  agency_name text not null,
+  logo_url text,
+  description text,
+  status text default 'pending', -- pending / approved / denied
+  created_at timestamp default now()
+);
+STEP 2 — CREATE AGENCY CONTRACT TEXT
+
+Create:
+
+/server/utils/agencyContractTemplate.js
+
+Paste this:
+
+export const agencyContractText = `
+AGENCY OWNER AGREEMENT
+
+This Agency Agreement ("Agreement") is entered into between the Platform and the Agency Owner.
+
+1. TERM
+The Agency agrees to operate under the Platform for a period of twelve (12) months from the date of signing.
+
+2. RESPONSIBILITIES
+The Agency Owner is responsible for:
+- managing creators professionally
+- avoiding fraud or payout abuse
+- maintaining safe creator conduct
+- following platform rules
+
+3. PROHIBITED CONDUCT
+The Agency Owner may not:
+- create fake creators
+- abuse payouts
+- manipulate gifts / diamonds
+- encourage rule violations
+- exploit creators or viewers
+
+4. CREATOR MANAGEMENT
+The Agency Owner may recruit creators, approve creator join requests, and remove creators in accordance with Platform rules.
+
+5. PAYOUTS / BONUSES
+Agency earnings, bonuses, and creator splits may be subject to platform review and adjustment.
+
+6. TERMINATION
+The Platform may suspend or terminate an Agency for fraud, abuse, inactivity, or safety violations.
+
+7. ACCEPTANCE
+By signing below, the Agency Owner confirms they agree to these terms.
+`;
+STEP 3 — CREATE FULL AGENCY BACKEND ROUTES
+
+Create:
+
+/server/routes/agencies.js
+
+Paste this:
+
+import express from "express";
+import { supabase } from "../supabaseClient.js";
+import { agencyContractText } from "../utils/agencyContractTemplate.js";
+
+const router = express.Router();
+
+/**
+ * GET agency contract text
+ */
+router.get("/contract-text", async (req, res) => {
+  res.json({ contract: agencyContractText });
+});
+
+/**
+ * APPLY to become agency owner
+ */
+router.post("/apply-owner", async (req, res) => {
+  const { userId, agencyName, logoUrl = "", description = "" } = req.body;
+
+  if (!userId || !agencyName) {
+    return res.status(400).json({ error: "Missing required fields" });
+  }
+
+  const { data, error } = await supabase
+    .from("agency_owner_applications")
+    .insert({
+      user_id: userId,
+      agency_name: agencyName,
+      logo_url: logoUrl,
+      description
+    })
+    .select()
+    .single();
+
+  if (error) return res.status(500).json({ error: error.message });
+
+  res.json({
+    success: true,
+    message: "Agency owner application submitted",
+    application: data
+  });
+});
+
+/**
+ * SIGN agency owner contract + create agency
+ */
+router.post("/sign-owner-contract", async (req, res) => {
+  const { userId, fullName, agencyName, logoUrl = "", description = "" } = req.body;
+
+  if (!userId || !fullName || !agencyName) {
+    return res.status(400).json({ error: "Missing required fields" });
+  }
+
+  const startDate = new Date();
+  const endDate = new Date();
+  endDate.setFullYear(endDate.getFullYear() + 1);
+
+  // Save contract
+  await supabase.from("user_contracts").insert({
+    user_id: userId,
+    contract_type: "agency_owner",
+    full_name: fullName,
+    agreed: true,
+    signed_at: new Date().toISOString(),
+    contract_start_date: startDate.toISOString().split("T")[0],
+    contract_end_date: endDate.toISOString().split("T")[0],
+    status: "active",
+    contract_version: "agency-v1"
+  });
+
+  // Create agency
+  const { data: agency, error } = await supabase
+    .from("agencies")
+    .insert({
+      name: agencyName,
+      logo_url: logoUrl,
+      description,
+      owner_user_id: userId,
+      headcount: 1
+    })
+    .select()
+    .single();
+
+  if (error) return res.status(500).json({ error: error.message });
+
+  // Attach owner to agency
+  await supabase
+    .from("users")
+    .update({ agency_id: agency.id })
+    .eq("id", userId);
+
+  res.json({
+    success: true,
+    message: "Agency contract signed and agency created",
+    agency
+  });
+});
+
+/**
+ * GET all agencies
+ */
+router.get("/all", async (req, res) => {
+  const { data, error } = await supabase
+    .from("agencies")
+    .select("*")
+    .order("created_at", { ascending: false });
+
+  if (error) return res.status(500).json({ error: error.message });
+
+  res.json(data || []);
+});
+
+/**
+ * REQUEST to join agency
+ */
+router.post("/join-request", async (req, res) => {
+  const { userId, agencyId, message = "" } = req.body;
+
+  const { data, error } = await supabase
+    .from("agency_join_requests")
+    .insert({
+      user_id: userId,
+      agency_id: agencyId,
+      message,
+      status: "pending"
+    })
+    .select()
+    .single();
+
+  if (error) return res.status(500).json({ error: error.message });
+
+  res.json({
+    success: true,
+    message: "Join request submitted",
+    request: data
+  });
+});
+
+/**
+ * GET agency join requests (owner)
+ */
+router.get("/join-requests/:agencyId", async (req, res) => {
+  const { agencyId } = req.params;
+
+  const { data, error } = await supabase
+    .from("agency_join_requests")
+    .select("*")
+    .eq("agency_id", agencyId)
+    .order("created_at", { ascending: false });
+
+  if (error) return res.status(500).json({ error: error.message });
+
+  res.json(data || []);
+});
+
+/**
+ * APPROVE join request
+ */
+router.post("/approve-join", async (req, res) => {
+  const { requestId } = req.body;
+
+  const { data: requestRow } = await supabase
+    .from("agency_join_requests")
+    .select("*")
+    .eq("id", requestId)
+    .single();
+
+  if (!requestRow) {
+    return res.status(404).json({ error: "Request not found" });
+  }
+
+  await supabase
+    .from("users")
+    .update({ agency_id: requestRow.agency_id })
+    .eq("id", requestRow.user_id);
+
+  await supabase
+    .from("agency_join_requests")
+    .update({ status: "approved" })
+    .eq("id", requestId);
+
+  const { data: agency } = await supabase
+    .from("agencies")
+    .select("*")
+    .eq("id", requestRow.agency_id)
+    .single();
+
+  await supabase
+    .from("agencies")
+    .update({ headcount: (agency.headcount || 0) + 1 })
+    .eq("id", requestRow.agency_id);
+
+  res.json({ success: true, message: "Creator approved into agency" });
+});
+
+/**
+ * DENY join request
+ */
+router.post("/deny-join", async (req, res) => {
+  const { requestId } = req.body;
+
+  await supabase
+    .from("agency_join_requests")
+    .update({ status: "denied" })
+    .eq("id", requestId);
+
+  res.json({ success: true, message: "Join request denied" });
+});
+
+/**
+ * GET agency members
+ */
+router.get("/members/:agencyId", async (req, res) => {
+  const { agencyId } = req.params;
+
+  const { data, error } = await supabase
+    .from("users")
+    .select("*")
+    .eq("agency_id", agencyId);
+
+  if (error) return res.status(500).json({ error: error.message });
+
+  res.json(data || []);
+});
+
+/**
+ * OWNER OR ADMIN: kick member
+ */
+router.post("/kick-member", async (req, res) => {
+  const { userId, agencyId } = req.body;
+
+  await supabase
+    .from("users")
+    .update({ agency_id: null })
+    .eq("id", userId);
+
+  const { data: agency } = await supabase
+    .from("agencies")
+    .select("*")
+    .eq("id", agencyId)
+    .single();
+
+  await supabase
+    .from("agencies")
+    .update({ headcount: Math.max((agency.headcount || 1) - 1, 0) })
+    .eq("id", agencyId);
+
+  res.json({ success: true, message: "Member removed from agency" });
+});
+
+/**
+ * ADMIN: edit agency profile
+ */
+router.post("/admin/edit-agency", async (req, res) => {
+  const { agencyId, name, logoUrl, description, isVerified } = req.body;
+
+  await supabase
+    .from("agencies")
+    .update({
+      name,
+      logo_url: logoUrl,
+      description,
+      is_verified: isVerified
+    })
+    .eq("id", agencyId);
+
+  res.json({ success: true, message: "Agency updated" });
+});
+
+export default router;
+STEP 4 — CONNECT AGENCY ROUTES TO YOUR SERVER
+
+Open:
+
+/server/index.js
+
+Add this import:
+
+import agencyRoutes from "./routes/agencies.js";
+
+Then add this:
+
+app.use("/api/agencies", agencyRoutes);
+STEP 5 — CREATE AGENCY OWNER APPLICATION PAGE
+
+Create:
+
+/client/src/pages/AgencyApply.js
+
+Paste this:
+
+import React, { useState } from "react";
+import axios from "axios";
+
+export default function AgencyApply({ userId }) {
+  const [agencyName, setAgencyName] = useState("");
+  const [logoUrl, setLogoUrl] = useState("");
+  const [description, setDescription] = useState("");
+  const [message, setMessage] = useState("");
+
+  const submitApplication = async () => {
+    try {
+      const { data } = await axios.post("/api/agencies/apply-owner", {
+        userId,
+        agencyName,
+        logoUrl,
+        description
+      });
+
+      setMessage(data.message);
+    } catch (err) {
+      setMessage(err.response?.data?.error || "Application failed");
+    }
+  };
+
+  return (
+    <div style={{ padding: "20px", color: "white" }}>
+      <h2>🏢 Apply to Own an Agency</h2>
+
+      <input
+        placeholder="Agency Name"
+        value={agencyName}
+        onChange={(e) => setAgencyName(e.target.value)}
+        style={{ display: "block", width: "100%", marginBottom: "10px", padding: "12px" }}
+      />
+
+      <input
+        placeholder="Logo URL"
+        value={logoUrl}
+        onChange={(e) => setLogoUrl(e.target.value)}
+        style={{ display: "block", width: "100%", marginBottom: "10px", padding: "12px" }}
+      />
+
+      <textarea
+        placeholder="Agency Description"
+        value={description}
+        onChange={(e) => setDescription(e.target.value)}
+        style={{ display: "block", width: "100%", marginBottom: "10px", padding: "12px" }}
+      />
+
+      <button onClick={submitApplication}>Submit Application</button>
+      {message && <p>{message}</p>}
+    </div>
+  );
+}
+STEP 6 — CREATE SIGN AGENCY CONTRACT PAGE
+
+Create:
+
+/client/src/pages/AgencyContract.js
+
+Paste this:
+
+import React, { useEffect, useState } from "react";
+import axios from "axios";
+
+export default function AgencyContract({ userId }) {
+  const [contractText, setContractText] = useState("");
+  const [fullName, setFullName] = useState("");
+  const [agencyName, setAgencyName] = useState("");
+  const [logoUrl, setLogoUrl] = useState("");
+  const [description, setDescription] = useState("");
+  const [agreed, setAgreed] = useState(false);
+  const [message, setMessage] = useState("");
+
+  const loadContract = async () => {
+    const { data } = await axios.get("/api/agencies/contract-text");
+    setContractText(data.contract);
+  };
+
+  const signAgencyContract = async () => {
+    if (!fullName || !agencyName || !agreed) {
+      setMessage("Please complete all required fields and agree to the contract.");
+      return;
+    }
+
+    try {
+      const { data } = await axios.post("/api/agencies/sign-owner-contract", {
+        userId,
+        fullName,
+        agencyName,
+        logoUrl,
+        description
+      });
+
+      setMessage(data.message);
+    } catch (err) {
+      setMessage(err.response?.data?.error || "Failed to sign agency contract");
+    }
+  };
+
+  useEffect(() => {
+    loadContract();
+  }, []);
+
+  return (
+    <div style={{ padding: "20px", color: "white" }}>
+      <h2>📄 Agency Owner Contract</h2>
+
+      <div
+        style={{
+          whiteSpace: "pre-wrap",
+          background: "#111",
+          padding: "15px",
+          borderRadius: "12px",
+          maxHeight: "300px",
+          overflowY: "auto",
+          marginBottom: "20px"
+        }}
+      >
+        {contractText}
+      </div>
+
+      <input
+        type="text"
+        placeholder="Full Legal Name"
+        value={fullName}
+        onChange={(e) => setFullName(e.target.value)}
+        style={{ display: "block", width: "100%", marginBottom: "10px", padding: "12px" }}
+      />
+
+      <input
+        type="text"
+        placeholder="Agency Name"
+        value={agencyName}
+        onChange={(e) => setAgencyName(e.target.value)}
+        style={{ display: "block", width: "100%", marginBottom: "10px", padding: "12px" }}
+      />
+
+      <input
+        type="text"
+        placeholder="Logo URL"
+        value={logoUrl}
+        onChange={(e) => setLogoUrl(e.target.value)}
+        style={{ display: "block", width: "100%", marginBottom: "10px", padding: "12px" }}
+      />
+
+      <textarea
+        placeholder="Agency Description"
+        value={description}
+        onChange={(e) => setDescription(e.target.value)}
+        style={{ display: "block", width: "100%", marginBottom: "10px", padding: "12px" }}
+      />
+
+      <label style={{ display: "block", marginBottom: "12px" }}>
+        <input
+          type="checkbox"
+          checked={agreed}
+          onChange={(e) => setAgreed(e.target.checked)}
+        />
+        {" "}I agree to this Agency Owner Contract
+      </label>
+
+      <button onClick={signAgencyContract}>Sign & Create Agency</button>
+
+      {message && <p>{message}</p>}
+    </div>
+  );
+}
+STEP 7 — CREATE AGENCY BROWSE + JOIN PAGE
+
+Create:
+
+/client/src/pages/AgencyBrowse.js
+
+Paste this:
+
+import React, { useEffect, useState } from "react";
+import axios from "axios";
+
+export default function AgencyBrowse({ userId }) {
+  const [agencies, setAgencies] = useState([]);
+  const [message, setMessage] = useState("");
+
+  const loadAgencies = async () => {
+    const { data } = await axios.get("/api/agencies/all");
+    setAgencies(data);
+  };
+
+  const joinAgency = async (agencyId) => {
+    try {
+      const { data } = await axios.post("/api/agencies/join-request", {
+        userId,
+        agencyId,
+        message: "I would like to join this agency."
+      });
+
+      setMessage(data.message);
+    } catch (err) {
+      setMessage(err.response?.data?.error || "Failed to submit join request");
+    }
+  };
+
+  useEffect(() => {
+    loadAgencies();
+  }, []);
+
+  return (
+    <div style={{ padding: "20px", color: "white" }}>
+      <h2>🌍 Browse Agencies</h2>
+      {message && <p>{message}</p>}
+
+      {agencies.map((agency) => (
+        <div
+          key={agency.id}
+          style={{
+            background: "#111",
+            padding: "15px",
+            borderRadius: "12px",
+            marginBottom: "12px"
+          }}
+        >
+          <h3>{agency.name}</h3>
+          <p>{agency.description}</p>
+          <p>👥 Headcount: {agency.headcount}</p>
+          <p>{agency.is_verified ? "✅ Verified Agency" : "⚪ Unverified"}</p>
+          <button onClick={() => joinAgency(agency.id)}>Request to Join</button>
+        </div>
+      ))}
+    </div>
+  );
+}
+STEP 8 — CREATE AGENCY OWNER DASHBOARD
+
+Create:
+
+/client/src/pages/AgencyDashboard.js
+
+Paste this:
+
+import React, { useEffect, useState } from "react";
+import axios from "axios";
+
+export default function AgencyDashboard({ agencyId }) {
+  const [requests, setRequests] = useState([]);
+  const [members, setMembers] = useState([]);
+
+  const loadRequests = async () => {
+    const { data } = await axios.get(`/api/agencies/join-requests/${agencyId}`);
+    setRequests(data);
+  };
+
+  const loadMembers = async () => {
+    const { data } = await axios.get(`/api/agencies/members/${agencyId}`);
+    setMembers(data);
+  };
+
+  const approveRequest = async (requestId) => {
+    await axios.post("/api/agencies/approve-join", { requestId });
+    loadRequests();
+    loadMembers();
+  };
+
+  const denyRequest = async (requestId) => {
+    await axios.post("/api/agencies/deny-join", { requestId });
+    loadRequests();
+  };
+
+  const kickMember = async (userId) => {
+    await axios.post("/api/agencies/kick-member", { userId, agencyId });
+    loadMembers();
+  };
+
+  useEffect(() => {
+    loadRequests();
+    loadMembers();
+  }, []);
+
+  return (
+    <div style={{ padding: "20px", color: "white" }}>
+      <h2>🏢 Agency Dashboard</h2>
+
+      <h3>📨 Join Requests</h3>
+      {requests.map((r) => (
+        <div key={r.id} style={{ background: "#111", padding: "12px", borderRadius: "10px", marginBottom: "10px" }}>
+          <p>User ID: {r.user_id}</p>
+          <p>Status: {r.status}</p>
+          <p>Message: {r.message}</p>
+
+          {r.status === "pending" && (
+            <>
+              <button onClick={() => approveRequest(r.id)}>Approve</button>
+              <button onClick={() => denyRequest(r.id)} style={{ marginLeft: "10px" }}>Deny</button>
+            </>
+          )}
+        </div>
+      ))}
+
+      <h3>👥 Members</h3>
+      {members.map((member) => (
+        <div key={member.id} style={{ background: "#111", padding: "12px", borderRadius: "10px", marginBottom: "10px" }}>
+          <p>{member.username || member.id}</p>
+          <button onClick={() => kickMember(member.id)}>Kick</button>
+        </div>
+      ))}
+    </div>
+  );
+}
+STEP 9 — CREATE ADMIN AGENCY EDITOR
+
+Create:
+
+/client/src/pages/AdminAgencyEditor.js
+
+Paste this:
+
+import React, { useEffect, useState } from "react";
+import axios from "axios";
+
+export default function AdminAgencyEditor() {
+  const [agencies, setAgencies] = useState([]);
+  const [message, setMessage] = useState("");
+
+  const loadAgencies = async () => {
+    const { data } = await axios.get("/api/agencies/all");
+    setAgencies(data);
+  };
+
+  const updateAgency = async (agency) => {
+    try {
+      await axios.post("/api/agencies/admin/edit-agency", {
+        agencyId: agency.id,
+        name: agency.name,
+        logoUrl: agency.logo_url,
+        description: agency.description,
+        isVerified: agency.is_verified
+      });
+
+      setMessage("Agency updated");
+      loadAgencies();
+    } catch (err) {
+      setMessage("Update failed");
+    }
+  };
+
+  const updateField = (index, field, value) => {
+    const updated = [...agencies];
+    updated[index][field] = value;
+    setAgencies(updated);
+  };
+
+  useEffect(() => {
+    loadAgencies();
+  }, []);
+
+  return (
+    <div style={{ padding: "20px", color: "white" }}>
+      <h2>🛠 Admin Agency Editor</h2>
+      {message && <p>{message}</p>}
+
+      {agencies.map((agency, index) => (
+        <div
+          key={agency.id}
+          style={{
+            background: "#111",
+            padding: "15px",
+            borderRadius: "12px",
+            marginBottom: "15px"
+          }}
+        >
+          <input
+            value={agency.name || ""}
+            onChange={(e) => updateField(index, "name", e.target.value)}
+            placeholder="Agency Name"
+            style={{ display: "block", width: "100%", marginBottom: "10px", padding: "10px" }}
+          />
+
+          <input
+            value={agency.logo_url || ""}
+            onChange={(e) => updateField(index, "logo_url", e.target.value)}
+            placeholder="Logo URL"
+            style={{ display: "block", width: "100%", marginBottom: "10px", padding: "10px" }}
+          />
+
+          <textarea
+            value={agency.description || ""}
+            onChange={(e) => updateField(index, "description", e.target.value)}
+            placeholder="Description"
+            style={{ display: "block", width: "100%", marginBottom: "10px", padding: "10px" }}
+          />
+
+          <label>
+            <input
+              type="checkbox"
+              checked={agency.is_verified || false}
+              onChange={(e) => updateField(index, "is_verified", e.target.checked)}
+            />
+            {" "}Verified
+          </label>
+
+          <div style={{ marginTop: "10px" }}>
+            <button onClick={() => updateAgency(agency)}>Save Agency</button>
+          </div>
+        </div>
+      ))}
+    </div>
+  );
+}
+🔥 WHAT YOUR APP HAS NOW
+
+Now your app includes a full:
+
+Bigo-style agency management system
+
+with:
+
+agency applications
+agency contracts
+owner dashboard
+creator join requests
+headcount display
+kick system
+admin control
+verification toggle
+🚨 VERY IMPORTANT NEXT UPGRADE
+
+Right now, this works.
+
+But if you want it to feel truly premium / real app level, the next upgrade should be:
+
+Agency leaderboard + agency bonus payouts + monthly target system
+
+That means:
+
+Agency owners can see:
+total creator diamonds
+total agency earnings
+top creators
+monthly goals
+bonus unlocks
+battle rankings
+
+That’s the part that makes agencies feel competitive and addictive like real live apps.
+
+If you want, I can build you next:
+
+THE FULL BIGO AGENCY BONUS + LEADERBOARD SYSTEM
+
+with:
+
+monthly agency rankings
+top host rankings
+agency bonus percentages
+agency owner commission
+family / guild points
+incentive rewards
+battle scoreboards
+
+That would connect:
+agencies + payouts + diamonds + competition into one real system.

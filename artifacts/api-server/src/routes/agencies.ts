@@ -1,9 +1,16 @@
 import { Router, type IRouter } from "express";
 import { db } from "@workspace/db";
-import { usersTable, agenciesTable, agencyMembersTable, agencyBattlesTable, transactionsTable, contractsTable } from "@workspace/db/schema";
-import { eq, sql, and, or } from "drizzle-orm";
+import {
+  usersTable, agenciesTable, agencyMembersTable, agencyBattlesTable,
+  transactionsTable, contractsTable, agencyJoinRequestsTable
+} from "@workspace/db/schema";
+import { eq, sql, and } from "drizzle-orm";
 
 const AGENCY_INCENTIVE_DIAMONDS = 100000;
+const DIAMOND_RATE = 0.005;
+const PLATFORM_FEE_PCT = 0.20;
+const AGENCY_FEE_PCT = 0.10;
+const NET_PCT = 1 - PLATFORM_FEE_PCT - AGENCY_FEE_PCT;
 
 function buildAgencyContractTerms(agency: { name: string }, username: string): string {
   const now = new Date();
@@ -34,12 +41,18 @@ TERMS & CONDITIONS
 
 3. MONTHLY PAYOUT SCHEDULE
    Payouts are processed at the end of each calendar month (final 3 days).
-   Your accumulated monthly diamonds are multiplied by 3, then converted at
-   $0.30 per diamond.
+   Diamonds convert at $${DIAMOND_RATE.toFixed(3)} per diamond.
 
-   Formula: (Monthly Diamonds × 3) × $0.30 = Cash Payout
+   Gross   = Monthly Diamonds × $${DIAMOND_RATE.toFixed(3)}
+   Platform Fee (${(PLATFORM_FEE_PCT * 100).toFixed(0)}%): deducted from gross
+   Agency Fee   (${(AGENCY_FEE_PCT * 100).toFixed(0)}%): deducted from gross
+   Net Payout   = Gross × ${(NET_PCT * 100).toFixed(0)}%
 
-   Example: 1,000 monthly diamonds → 3,000 × $0.30 = $900.00 payout
+   Example: 10,000 monthly diamonds
+     Gross:        $50.00
+     Platform fee: −$10.00
+     Agency fee:   −$5.00
+     Net payout:    $35.00
 
 4. AGENCY MEMBERSHIP OBLIGATIONS
    - Stream actively at least once per week during the contract term
@@ -48,6 +61,7 @@ TERMS & CONDITIONS
    - Promote the agency during live broadcasts when appropriate
 
 5. CASHOUT ELIGIBILITY
+   Minimum 5,000 monthly diamonds required to request a cashout.
    Cashouts may only be requested during the final 3 days of each calendar
    month. Monthly diamonds do NOT roll over — all accumulated monthly diamonds
    are cleared after each payout cycle.
@@ -118,10 +132,8 @@ router.post("/:id/approve", async (req, res) => {
   if (!agency) { res.status(404).json({ error: "Agency not found" }); return; }
   if (agency.status === "approved") { res.status(400).json({ error: "Agency is already approved" }); return; }
 
-  // Approve agency
   await db.update(agenciesTable).set({ status: "approved", approvedAt: new Date() }).where(eq(agenciesTable.id, id));
 
-  // Award 100,000 diamond incentive to owner
   const [owner] = await db.select().from(usersTable).where(eq(usersTable.id, agency.ownerId)).limit(1);
   if (owner) {
     await db.update(usersTable).set({
@@ -135,9 +147,8 @@ router.post("/:id/approve", async (req, res) => {
     });
   }
 
-  // Auto-create contracts for all agency members
   const members = await db.select().from(agencyMembersTable).where(eq(agencyMembersTable.agencyId, id));
-  const contractEnd = new Date(new Date().setFullYear(new Date().getFullYear() + 1)); // one year from approval
+  const contractEnd = new Date(new Date().setFullYear(new Date().getFullYear() + 1));
   for (const member of members) {
     const [memberUser] = await db.select().from(usersTable).where(eq(usersTable.id, member.userId)).limit(1);
     if (!memberUser) continue;
@@ -158,7 +169,7 @@ router.post("/:id/approve", async (req, res) => {
 // Admin reject agency
 router.post("/:id/reject", async (req, res) => {
   const id = parseInt(req.params.id);
-  const { adminUserId, reason } = req.body;
+  const { adminUserId } = req.body;
   const [admin] = await db.select().from(usersTable).where(eq(usersTable.id, Number(adminUserId))).limit(1);
   if (!admin || admin.role !== "admin") { res.status(403).json({ error: "Admin access required" }); return; }
 
@@ -166,6 +177,20 @@ router.post("/:id/reject", async (req, res) => {
   if (!agency) { res.status(404).json({ error: "Agency not found" }); return; }
 
   await db.update(agenciesTable).set({ status: "rejected" }).where(eq(agenciesTable.id, id));
+  res.json({ success: true });
+});
+
+// Admin edit agency profile
+router.post("/:id/admin-edit", async (req, res) => {
+  const id = parseInt(req.params.id);
+  const { adminUserId, name, description } = req.body;
+  const [admin] = await db.select().from(usersTable).where(eq(usersTable.id, Number(adminUserId))).limit(1);
+  if (!admin || admin.role !== "admin") { res.status(403).json({ error: "Admin access required" }); return; }
+
+  await db.update(agenciesTable).set({
+    ...(name ? { name } : {}),
+    ...(description !== undefined ? { description } : {}),
+  }).where(eq(agenciesTable.id, id));
   res.json({ success: true });
 });
 
@@ -193,7 +218,6 @@ router.post("/", async (req, res) => {
 
   const [user] = await db.select().from(usersTable).where(eq(usersTable.id, Number(userId))).limit(1);
   if (!user) { res.status(404).json({ error: "User not found" }); return; }
-
   if (user.agencyId) { res.status(400).json({ error: "You are already in an agency" }); return; }
 
   if (user.dateOfBirth) {
@@ -224,32 +248,144 @@ router.post("/", async (req, res) => {
   res.status(201).json(agency);
 });
 
-// Join agency (auto-creates contract if agency is approved)
-router.post("/:id/join", async (req, res) => {
+// ── JOIN REQUEST FLOW ──────────────────────────────────────────────────────────
+
+// Submit join request
+router.post("/:id/join-request", async (req, res) => {
   const agencyId = parseInt(req.params.id);
-  const { userId } = req.body;
+  const { userId, message = "" } = req.body;
   if (!userId) { res.status(400).json({ error: "userId required" }); return; }
 
   const [user] = await db.select().from(usersTable).where(eq(usersTable.id, Number(userId))).limit(1);
   if (!user) { res.status(404).json({ error: "User not found" }); return; }
-  if (user.agencyId) { res.status(400).json({ error: "Already in an agency" }); return; }
+  if (user.agencyId) { res.status(400).json({ error: "You are already in an agency" }); return; }
 
   const [agency] = await db.select().from(agenciesTable).where(eq(agenciesTable.id, agencyId)).limit(1);
   if (!agency) { res.status(404).json({ error: "Agency not found" }); return; }
-  if (agency.status !== "approved") { res.status(400).json({ error: "This agency is pending approval and not yet open for members" }); return; }
+  if (agency.status !== "approved") { res.status(400).json({ error: "This agency is pending approval" }); return; }
 
-  await db.insert(agencyMembersTable).values({ agencyId, userId: Number(userId) });
-  await db.update(usersTable).set({ agencyId }).where(eq(usersTable.id, Number(userId)));
+  // Check for duplicate pending request
+  const existing = await db.select().from(agencyJoinRequestsTable)
+    .where(and(
+      eq(agencyJoinRequestsTable.agencyId, agencyId),
+      eq(agencyJoinRequestsTable.userId, Number(userId)),
+      eq(agencyJoinRequestsTable.status, "pending")
+    )).limit(1);
+  if (existing.length > 0) { res.status(400).json({ error: "You already have a pending join request for this agency" }); return; }
+
+  const [request] = await db.insert(agencyJoinRequestsTable).values({
+    agencyId,
+    userId: Number(userId),
+    message: message || "",
+    status: "pending",
+  }).returning();
+
+  res.status(201).json({ success: true, request });
+});
+
+// Get pending join requests for an agency (owner only)
+router.get("/:id/join-requests", async (req, res) => {
+  const agencyId = parseInt(req.params.id);
+  const { userId } = req.query;
+  if (!userId) { res.status(400).json({ error: "userId required" }); return; }
+
+  const [agency] = await db.select().from(agenciesTable).where(eq(agenciesTable.id, agencyId)).limit(1);
+  if (!agency) { res.status(404).json({ error: "Agency not found" }); return; }
+
+  const [requester] = await db.select().from(usersTable).where(eq(usersTable.id, Number(userId))).limit(1);
+  if (!requester) { res.status(404).json({ error: "User not found" }); return; }
+  if (agency.ownerId !== requester.id && requester.role !== "admin") {
+    res.status(403).json({ error: "Only the agency owner can view join requests" }); return;
+  }
+
+  const requests = await db
+    .select({
+      id: agencyJoinRequestsTable.id,
+      userId: agencyJoinRequestsTable.userId,
+      message: agencyJoinRequestsTable.message,
+      status: agencyJoinRequestsTable.status,
+      createdAt: agencyJoinRequestsTable.createdAt,
+      username: usersTable.username,
+      diamonds: usersTable.diamonds,
+    })
+    .from(agencyJoinRequestsTable)
+    .innerJoin(usersTable, eq(agencyJoinRequestsTable.userId, usersTable.id))
+    .where(and(
+      eq(agencyJoinRequestsTable.agencyId, agencyId),
+      eq(agencyJoinRequestsTable.status, "pending")
+    ));
+
+  res.json(requests);
+});
+
+// Check user's own request status for an agency
+router.get("/:id/my-request", async (req, res) => {
+  const agencyId = parseInt(req.params.id);
+  const { userId } = req.query;
+  if (!userId) { res.status(400).json({ error: "userId required" }); return; }
+
+  const [request] = await db.select().from(agencyJoinRequestsTable)
+    .where(and(
+      eq(agencyJoinRequestsTable.agencyId, agencyId),
+      eq(agencyJoinRequestsTable.userId, Number(userId))
+    ))
+    .orderBy(sql`created_at desc`)
+    .limit(1);
+
+  res.json(request || null);
+});
+
+// Approve join request (owner only)
+router.post("/:id/join-requests/:requestId/approve", async (req, res) => {
+  const agencyId = parseInt(req.params.id);
+  const requestId = parseInt(req.params.requestId);
+  const { userId: ownerId } = req.body;
+  if (!ownerId) { res.status(400).json({ error: "userId required" }); return; }
+
+  const [agency] = await db.select().from(agenciesTable).where(eq(agenciesTable.id, agencyId)).limit(1);
+  if (!agency) { res.status(404).json({ error: "Agency not found" }); return; }
+
+  const [requester] = await db.select().from(usersTable).where(eq(usersTable.id, Number(ownerId))).limit(1);
+  if (!requester || (agency.ownerId !== requester.id && requester.role !== "admin")) {
+    res.status(403).json({ error: "Only the agency owner can approve requests" }); return;
+  }
+
+  const [joinReq] = await db.select().from(agencyJoinRequestsTable)
+    .where(and(eq(agencyJoinRequestsTable.id, requestId), eq(agencyJoinRequestsTable.agencyId, agencyId)))
+    .limit(1);
+  if (!joinReq) { res.status(404).json({ error: "Request not found" }); return; }
+  if (joinReq.status !== "pending") { res.status(400).json({ error: "Request is no longer pending" }); return; }
+
+  const [applicant] = await db.select().from(usersTable).where(eq(usersTable.id, joinReq.userId)).limit(1);
+  if (!applicant) { res.status(404).json({ error: "Applicant user not found" }); return; }
+  if (applicant.agencyId) { res.status(400).json({ error: "User is already in an agency" }); return; }
+
+  // Add to agency
+  await db.insert(agencyMembersTable).values({ agencyId, userId: joinReq.userId });
+  await db.update(usersTable).set({ agencyId }).where(eq(usersTable.id, joinReq.userId));
   await db.update(agenciesTable).set({
     memberCount: agency.memberCount + 1,
-    totalDiamonds: agency.totalDiamonds + user.diamonds,
+    totalDiamonds: agency.totalDiamonds + applicant.diamonds,
   }).where(eq(agenciesTable.id, agencyId));
 
-  // Auto-create agency contract for new member — 1 year term
+  // Mark request approved
+  await db.update(agencyJoinRequestsTable)
+    .set({ status: "approved", updatedAt: new Date() })
+    .where(eq(agencyJoinRequestsTable.id, requestId));
+
+  // Decline all other pending requests from this user
+  await db.update(agencyJoinRequestsTable)
+    .set({ status: "denied", updatedAt: new Date() })
+    .where(and(
+      eq(agencyJoinRequestsTable.userId, joinReq.userId),
+      eq(agencyJoinRequestsTable.status, "pending")
+    ));
+
+  // Auto-create membership contract
   const contractEnd = new Date(new Date().setFullYear(new Date().getFullYear() + 1));
-  const terms = buildAgencyContractTerms(agency, user.username);
+  const terms = buildAgencyContractTerms(agency, applicant.username);
   await db.insert(contractsTable).values({
-    userId: Number(userId),
+    userId: joinReq.userId,
     agencyId,
     contractType: "agency_membership",
     terms,
@@ -258,6 +394,60 @@ router.post("/:id/join", async (req, res) => {
   });
 
   res.json({ success: true, contractCreated: true });
+});
+
+// Deny join request (owner only)
+router.post("/:id/join-requests/:requestId/deny", async (req, res) => {
+  const agencyId = parseInt(req.params.id);
+  const requestId = parseInt(req.params.requestId);
+  const { userId: ownerId } = req.body;
+  if (!ownerId) { res.status(400).json({ error: "userId required" }); return; }
+
+  const [agency] = await db.select().from(agenciesTable).where(eq(agenciesTable.id, agencyId)).limit(1);
+  if (!agency) { res.status(404).json({ error: "Agency not found" }); return; }
+
+  const [requester] = await db.select().from(usersTable).where(eq(usersTable.id, Number(ownerId))).limit(1);
+  if (!requester || (agency.ownerId !== requester.id && requester.role !== "admin")) {
+    res.status(403).json({ error: "Only the agency owner can deny requests" }); return;
+  }
+
+  await db.update(agencyJoinRequestsTable)
+    .set({ status: "denied", updatedAt: new Date() })
+    .where(and(eq(agencyJoinRequestsTable.id, requestId), eq(agencyJoinRequestsTable.agencyId, agencyId)));
+
+  res.json({ success: true });
+});
+
+// Kick member (owner or admin only)
+router.post("/:id/kick/:memberId", async (req, res) => {
+  const agencyId = parseInt(req.params.id);
+  const memberId = parseInt(req.params.memberId);
+  const { userId: requesterId } = req.body;
+  if (!requesterId) { res.status(400).json({ error: "userId required" }); return; }
+
+  const [agency] = await db.select().from(agenciesTable).where(eq(agenciesTable.id, agencyId)).limit(1);
+  if (!agency) { res.status(404).json({ error: "Agency not found" }); return; }
+
+  const [requester] = await db.select().from(usersTable).where(eq(usersTable.id, Number(requesterId))).limit(1);
+  if (!requester || (agency.ownerId !== requester.id && requester.role !== "admin")) {
+    res.status(403).json({ error: "Only the agency owner can kick members" }); return;
+  }
+
+  if (memberId === agency.ownerId) { res.status(400).json({ error: "Cannot kick the agency owner" }); return; }
+
+  const [member] = await db.select().from(usersTable).where(eq(usersTable.id, memberId)).limit(1);
+  if (!member || member.agencyId !== agencyId) { res.status(404).json({ error: "Member not found in this agency" }); return; }
+
+  await db.update(usersTable).set({ agencyId: null }).where(eq(usersTable.id, memberId));
+  await db.delete(agencyMembersTable).where(
+    and(eq(agencyMembersTable.agencyId, agencyId), eq(agencyMembersTable.userId, memberId))
+  );
+  await db.update(agenciesTable).set({
+    memberCount: Math.max(0, agency.memberCount - 1),
+    totalDiamonds: Math.max(0, agency.totalDiamonds - (member.diamonds || 0)),
+  }).where(eq(agenciesTable.id, agencyId));
+
+  res.json({ success: true });
 });
 
 // Leave agency
@@ -272,6 +462,9 @@ router.post("/:id/leave", async (req, res) => {
 
   const [user] = await db.select().from(usersTable).where(eq(usersTable.id, Number(userId))).limit(1);
   await db.update(usersTable).set({ agencyId: null }).where(eq(usersTable.id, Number(userId)));
+  await db.delete(agencyMembersTable).where(
+    and(eq(agencyMembersTable.agencyId, agencyId), eq(agencyMembersTable.userId, Number(userId)))
+  );
   await db.update(agenciesTable).set({
     memberCount: Math.max(0, agency.memberCount - 1),
     totalDiamonds: Math.max(0, agency.totalDiamonds - (user?.diamonds || 0)),
@@ -280,13 +473,13 @@ router.post("/:id/leave", async (req, res) => {
   res.json({ success: true });
 });
 
-// List battles
+// ── BATTLES ────────────────────────────────────────────────────────────────────
+
 router.get("/battles/all", async (_req, res) => {
   const battles = await db.select().from(agencyBattlesTable).orderBy(sql`created_at desc`).limit(20);
   res.json(battles);
 });
 
-// Create battle
 router.post("/battles", async (req, res) => {
   const { userId, challengedAgencyId, prizeDiamonds, durationMinutes } = req.body;
   if (!userId || !challengedAgencyId || !prizeDiamonds) {
@@ -310,7 +503,6 @@ router.post("/battles", async (req, res) => {
   res.status(201).json(battle);
 });
 
-// Contribute to battle
 router.post("/battles/:battleId/contribute", async (req, res) => {
   const battleId = parseInt(req.params.battleId);
   const { userId, agencyId, diamonds } = req.body;
@@ -336,7 +528,6 @@ router.post("/battles/:battleId/contribute", async (req, res) => {
   res.json({ success: true });
 });
 
-// Finalize battle (call when timer expires)
 router.post("/battles/:battleId/finalize", async (req, res) => {
   const battleId = parseInt(req.params.battleId);
   const [battle] = await db.select().from(agencyBattlesTable).where(eq(agencyBattlesTable.id, battleId)).limit(1);

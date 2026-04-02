@@ -33,6 +33,17 @@ export const agencyBattlesTable = pgTable("agency_battles", {
   createdAt: timestamp("created_at").defaultNow().notNull(),
 });
 
+export const agencyJoinRequestsTable = pgTable("agency_join_requests", {
+  id: serial("id").primaryKey(),
+  agencyId: integer("agency_id").notNull(),
+  userId: integer("user_id").notNull(),
+  message: text("message").default(""),
+  status: text("status").notNull().default("pending"),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+  updatedAt: timestamp("updated_at").defaultNow().notNull(),
+});
+
 export type Agency = typeof agenciesTable.$inferSelect;
 export type AgencyMember = typeof agencyMembersTable.$inferSelect;
 export type AgencyBattle = typeof agencyBattlesTable.$inferSelect;
+export type AgencyJoinRequest = typeof agencyJoinRequestsTable.$inferSelect;
