@@ -3,6 +3,19 @@ import { db } from "@workspace/db";
 import { usersTable, leaderboardTable } from "@workspace/db/schema";
 import { eq } from "drizzle-orm";
 import crypto from "crypto";
+import { z } from "zod";
+
+const RegisterBody = z.object({
+  username: z.string().min(3).max(20),
+  password: z.string().min(6),
+  email: z.string().email().optional().or(z.literal("")),
+  dateOfBirth: z.string().optional(),
+});
+
+const LoginBody = z.object({
+  username: z.string().min(1),
+  password: z.string().min(1),
+});
 
 function getAge(dob: string): number {
   const birth = new Date(dob);
@@ -12,22 +25,6 @@ function getAge(dob: string): number {
   const m = now.getMonth() - birth.getMonth();
   if (m < 0 || (m === 0 && now.getDate() < birth.getDate())) age--;
   return age;
-}
-
-function safeUser(user: any) {
-  return {
-    id: user.id,
-    username: user.username,
-    email: user.email || "",
-    diamonds: user.diamonds,
-    balance: user.balance,
-    agencyId: user.agencyId ?? null,
-    stripeAccountId: user.stripeAccountId,
-    role: user.role || "user",
-    emailVerified: user.emailVerified || false,
-    dateOfBirth: user.dateOfBirth || "",
-    phone: user.phone || "",
-  };
 }
 
 const router: IRouter = Router();
@@ -43,10 +40,19 @@ function generateToken(userId: number): string {
 router.post("/register", async (req, res) => {
   const parsed = RegisterBody.safeParse(req.body);
   if (!parsed.success) {
-    res.status(400).json({ error: "Invalid input" });
+    res.status(400).json({ error: "Invalid input: " + parsed.error.errors.map(e => e.message).join(", ") });
     return;
   }
-  const { username, password } = parsed.data;
+  const { username, password, email, dateOfBirth } = parsed.data;
+
+  // Age check
+  if (dateOfBirth) {
+    const age = getAge(dateOfBirth);
+    if (age < 18) {
+      res.status(400).json({ error: "You must be 18 or older to register." });
+      return;
+    }
+  }
 
   const existing = await db.select().from(usersTable).where(eq(usersTable.username, username)).limit(1);
   if (existing.length > 0) {
@@ -58,10 +64,12 @@ router.post("/register", async (req, res) => {
   const [user] = await db.insert(usersTable).values({
     username,
     passwordHash,
+    email: email || "",
+    dateOfBirth: dateOfBirth || "",
     diamonds: 500,
     balance: 0,
     stripeAccountId: "",
-  }).returning();
+  } as any).returning();
 
   await db.insert(leaderboardTable).values({ userId: user.id, score: 0 });
 
@@ -74,6 +82,7 @@ router.post("/register", async (req, res) => {
       balance: user.balance,
       agencyId: user.agencyId ?? null,
       stripeAccountId: user.stripeAccountId,
+      role: (user as any).role || "user",
     },
     token,
   });
@@ -92,7 +101,7 @@ router.post("/login", async (req, res) => {
     .where(eq(usersTable.username, username)).limit(1);
 
   if (!user || user.passwordHash !== passwordHash) {
-    res.status(401).json({ error: "Invalid credentials" });
+    res.status(401).json({ error: "Invalid username or password" });
     return;
   }
 
@@ -105,6 +114,7 @@ router.post("/login", async (req, res) => {
       balance: user.balance,
       agencyId: user.agencyId ?? null,
       stripeAccountId: user.stripeAccountId,
+      role: (user as any).role || "user",
     },
     token,
   });
@@ -134,6 +144,12 @@ router.get("/me", async (req, res) => {
     balance: user.balance,
     agencyId: user.agencyId ?? null,
     stripeAccountId: user.stripeAccountId,
+    role: (user as any).role || "user",
+    phone: (user as any).phone || "",
+    email: user.email || "",
+    avatarUrl: (user as any).avatarUrl || "",
+    bio: (user as any).bio || "",
+    monthlyDiamonds: (user as any).monthlyDiamonds || 0,
   });
 });
 

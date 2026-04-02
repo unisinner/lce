@@ -4,12 +4,12 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { useRegister } from "@workspace/api-client-react";
 import { useAuth } from "@/lib/auth";
 import { useLocation, Link } from "wouter";
-import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
 import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "@/components/ui/form";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
-import { Gem } from "lucide-react";
+import { Gem, Eye, EyeOff, ArrowLeft } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
+import { useState } from "react";
 
 const signupSchema = z.object({
   username: z.string().min(3, "Username must be at least 3 characters").max(20, "Max 20 characters"),
@@ -25,16 +25,11 @@ export default function Signup() {
   const [, setLocation] = useLocation();
   const { login: setAuth } = useAuth();
   const { toast } = useToast();
-  
+  const [showPass, setShowPass] = useState(false);
+
   const form = useForm<SignupFormValues>({
     resolver: zodResolver(signupSchema),
-    defaultValues: {
-      username: "",
-      email: "",
-      password: "",
-      dateOfBirth: "",
-      ageConfirm: false,
-    },
+    defaultValues: { username: "", email: "", password: "", dateOfBirth: "", ageConfirm: false },
   });
 
   const registerMutation = useRegister();
@@ -52,141 +47,131 @@ export default function Signup() {
       setAuth(res.token, res.user.id);
       localStorage.setItem("lce_is_new_user", "1");
       toast({
-        title: "Account Created",
-        description: "Welcome to Live Cash Empire. You start with 500 💎!",
+        title: "Welcome to LiveCashEmpire!",
+        description: "Your account is ready. You start with 500 💎!",
       });
       setLocation("/dashboard");
     } catch (error: any) {
       toast({
         variant: "destructive",
         title: "Registration Failed",
-        description: error?.message || "Could not create account",
+        description: error?.message || "Could not create account. Please try again.",
       });
     }
   };
 
   return (
-    <div className="min-h-[100dvh] flex items-center justify-center bg-background relative overflow-hidden">
-      <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[800px] h-[800px] bg-secondary/20 blur-[120px] rounded-full pointer-events-none" />
-      
-      <div className="w-full max-w-md z-10 px-4 py-8">
+    <div className="min-h-[100dvh] bg-background text-foreground flex items-center justify-center relative overflow-hidden px-4">
+      {/* Ambient glow — blue to match landing page */}
+      <div className="fixed inset-0 pointer-events-none">
+        <div className="absolute top-[-20%] left-[-10%] w-[600px] h-[600px] bg-primary/15 blur-[120px] rounded-full" />
+        <div className="absolute bottom-[-20%] right-[-10%] w-[500px] h-[500px] bg-primary/8 blur-[100px] rounded-full" />
+      </div>
+
+      <div className="w-full max-w-md z-10 py-10">
+        {/* Back link */}
+        <button onClick={() => setLocation("/")} className="flex items-center gap-1.5 text-muted-foreground hover:text-white transition-colors text-sm mb-8">
+          <ArrowLeft className="w-4 h-4" /> Back to home
+        </button>
+
+        {/* Logo */}
         <div className="flex flex-col items-center mb-8">
-          <div className="w-16 h-16 rounded-2xl bg-card border border-secondary/30 flex items-center justify-center shadow-[0_0_30px_rgba(255,200,0,0.3)] mb-4">
-            <Gem className="w-10 h-10 text-secondary" />
+          <div className="w-14 h-14 rounded-2xl bg-primary/20 border border-primary/40 flex items-center justify-center shadow-[0_0_25px_rgba(0,180,255,0.3)] mb-4">
+            <Gem className="w-7 h-7 text-primary" />
           </div>
-          <h1 className="text-3xl font-bold text-glow-secondary tracking-wider text-center">JOIN THE EMPIRE</h1>
-          <p className="text-muted-foreground mt-2">Start earning today. Must be 18+.</p>
+          <h1 className="text-3xl font-black text-glow-primary tracking-tight text-center">JOIN THE EMPIRE</h1>
+          <p className="text-muted-foreground mt-2 text-sm">Start earning today. Must be 18+.</p>
         </div>
 
-        <Card className="glass-panel border-secondary/20">
-          <CardHeader>
-            <CardTitle className="text-2xl text-center">Register</CardTitle>
-            <CardDescription className="text-center">Create your streamer profile</CardDescription>
-          </CardHeader>
-          <CardContent>
-            <Form {...form}>
-              <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-5">
-                <FormField
-                  control={form.control}
-                  name="username"
-                  render={({ field }) => (
-                    <FormItem>
-                      <FormLabel>Username</FormLabel>
-                      <FormControl>
-                        <Input placeholder="Choose a username (3–20 chars)" {...field} className="bg-background/50 border-border focus:border-secondary/50" data-testid="input-signup-username" />
-                      </FormControl>
-                      <FormMessage />
-                    </FormItem>
-                  )}
-                />
-                <FormField
-                  control={form.control}
-                  name="email"
-                  render={({ field }) => (
-                    <FormItem>
-                      <FormLabel>Email <span className="text-muted-foreground text-xs">(optional)</span></FormLabel>
-                      <FormControl>
-                        <Input type="email" placeholder="your@email.com" {...field} className="bg-background/50 border-border focus:border-secondary/50" data-testid="input-signup-email" />
-                      </FormControl>
-                      <FormMessage />
-                    </FormItem>
-                  )}
-                />
-                <FormField
-                  control={form.control}
-                  name="password"
-                  render={({ field }) => (
-                    <FormItem>
-                      <FormLabel>Password</FormLabel>
-                      <FormControl>
-                        <Input type="password" placeholder="Create a password (min 6 chars)" {...field} className="bg-background/50 border-border focus:border-secondary/50" data-testid="input-signup-password" />
-                      </FormControl>
-                      <FormMessage />
-                    </FormItem>
-                  )}
-                />
-                <FormField
-                  control={form.control}
-                  name="dateOfBirth"
-                  render={({ field }) => (
-                    <FormItem>
-                      <FormLabel>Date of Birth <span className="text-destructive text-xs">(18+ required)</span></FormLabel>
-                      <FormControl>
-                        <Input type="date" {...field} className="bg-background/50 border-border focus:border-secondary/50" data-testid="input-signup-dob" />
-                      </FormControl>
-                      <FormMessage />
-                    </FormItem>
-                  )}
-                />
-                <FormField
-                  control={form.control}
-                  name="ageConfirm"
-                  render={({ field }) => (
-                    <FormItem>
-                      <div className="flex items-start gap-3 p-3 rounded-lg border border-secondary/20 bg-secondary/5">
-                        <FormControl>
-                          <input
-                            type="checkbox"
-                            checked={field.value}
-                            onChange={field.onChange}
-                            className="mt-0.5 accent-secondary w-4 h-4 flex-shrink-0"
-                            data-testid="input-signup-age-confirm"
-                          />
-                        </FormControl>
-                        <FormLabel className="text-sm font-normal text-muted-foreground cursor-pointer">
-                          I confirm I am <strong>18 years of age or older</strong> and agree to LiveCashEmpire's Terms of Service.
-                        </FormLabel>
-                      </div>
-                      <FormMessage />
-                    </FormItem>
-                  )}
-                />
-                <Button 
-                  type="submit" 
-                  className="w-full bg-secondary hover:bg-secondary/90 text-secondary-foreground font-bold text-lg h-12 shadow-[0_0_20px_rgba(255,200,0,0.4)] transition-all hover:shadow-[0_0_30px_rgba(255,200,0,0.6)]"
-                  disabled={registerMutation.isPending}
-                  data-testid="button-signup-submit"
-                >
-                  {registerMutation.isPending ? "Creating Profile..." : "BECOME A STREAMER"}
-                </Button>
-              </form>
-            </Form>
-          </CardContent>
-          <CardFooter className="flex flex-col items-center gap-3 border-t border-border/50 pt-6">
-            <p className="text-muted-foreground text-sm">
+        {/* Form card */}
+        <div className="bg-card/80 backdrop-blur-xl border border-white/10 rounded-2xl p-7 shadow-2xl">
+          <Form {...form}>
+            <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-5">
+              <FormField control={form.control} name="username" render={({ field }) => (
+                <FormItem>
+                  <FormLabel>Username</FormLabel>
+                  <FormControl>
+                    <Input placeholder="Choose a username (3–20 chars)" {...field} className="bg-background/50 border-white/10 focus:border-primary/50 h-12" data-testid="input-signup-username" />
+                  </FormControl>
+                  <FormMessage />
+                </FormItem>
+              )} />
+
+              <FormField control={form.control} name="email" render={({ field }) => (
+                <FormItem>
+                  <FormLabel>Email <span className="text-muted-foreground text-xs">(optional)</span></FormLabel>
+                  <FormControl>
+                    <Input type="email" placeholder="your@email.com" {...field} className="bg-background/50 border-white/10 focus:border-primary/50 h-12" data-testid="input-signup-email" />
+                  </FormControl>
+                  <FormMessage />
+                </FormItem>
+              )} />
+
+              <FormField control={form.control} name="password" render={({ field }) => (
+                <FormItem>
+                  <FormLabel>Password</FormLabel>
+                  <FormControl>
+                    <div className="relative">
+                      <Input type={showPass ? "text" : "password"} placeholder="Create a password (min 6 chars)" {...field} className="bg-background/50 border-white/10 focus:border-primary/50 h-12 pr-10" data-testid="input-signup-password" />
+                      <button type="button" onClick={() => setShowPass(v => !v)} className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-white">
+                        {showPass ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                      </button>
+                    </div>
+                  </FormControl>
+                  <FormMessage />
+                </FormItem>
+              )} />
+
+              <FormField control={form.control} name="dateOfBirth" render={({ field }) => (
+                <FormItem>
+                  <FormLabel>Date of Birth <span className="text-destructive text-xs">*18+ required</span></FormLabel>
+                  <FormControl>
+                    <Input type="date" {...field} className="bg-background/50 border-white/10 focus:border-primary/50 h-12" data-testid="input-signup-dob" />
+                  </FormControl>
+                  <FormMessage />
+                </FormItem>
+              )} />
+
+              <FormField control={form.control} name="ageConfirm" render={({ field }) => (
+                <FormItem>
+                  <div className="flex items-start gap-3 p-3 rounded-xl border border-white/10 bg-white/3">
+                    <FormControl>
+                      <input type="checkbox" checked={field.value} onChange={field.onChange}
+                        className="mt-0.5 accent-primary w-4 h-4 flex-shrink-0"
+                        data-testid="input-signup-age-confirm" />
+                    </FormControl>
+                    <FormLabel className="text-sm font-normal text-muted-foreground cursor-pointer leading-relaxed">
+                      I confirm I am <strong className="text-white">18 years of age or older</strong> and agree to LiveCashEmpire's Terms of Service.
+                    </FormLabel>
+                  </div>
+                  <FormMessage />
+                </FormItem>
+              )} />
+
+              <Button type="submit"
+                className="w-full bg-primary hover:bg-primary/90 text-primary-foreground font-bold text-base h-12 shadow-[0_0_20px_rgba(0,180,255,0.4)] hover:shadow-[0_0_30px_rgba(0,180,255,0.6)] transition-all"
+                disabled={registerMutation.isPending}
+                data-testid="button-signup-submit">
+                {registerMutation.isPending ? "Creating your profile..." : "BECOME A STREAMER →"}
+              </Button>
+            </form>
+          </Form>
+
+          <div className="mt-5 pt-5 border-t border-white/8 space-y-3 text-center">
+            <p className="text-sm text-muted-foreground">
               Already have an account?{" "}
-              <Link href="/" className="text-secondary hover:text-secondary/80 font-medium underline underline-offset-4" data-testid="link-login">
+              <Link href="/" className="text-primary hover:text-primary/80 font-medium underline underline-offset-4" data-testid="link-login">
                 Sign in
               </Link>
             </p>
-            <p className="text-xs text-muted-foreground text-center">
+            <p className="text-xs text-muted-foreground/70">
               By signing up you agree to our{" "}
-              <Link href="/terms" className="hover:text-primary underline underline-offset-2">Terms of Service</Link>
+              <Link href="/terms" className="hover:text-primary underline underline-offset-2">Terms</Link>
               {" "}and{" "}
               <Link href="/privacy" className="hover:text-primary underline underline-offset-2">Privacy Policy</Link>
             </p>
-          </CardFooter>
-        </Card>
+          </div>
+        </div>
       </div>
     </div>
   );
