@@ -1,5 +1,5 @@
 import { Router, type IRouter } from "express";
-import { RtcTokenBuilder, RtcRole } from "agora-access-token";
+import { RtcTokenBuilder2, RtcRole } from "agora-access-token";
 
 const router: IRouter = Router();
 
@@ -19,17 +19,17 @@ router.post("/token", (req, res) => {
     return;
   }
 
-  const expirationTimeInSeconds = 3600;
-  const currentTimestamp = Math.floor(Date.now() / 1000);
-  const privilegeExpiredTs = currentTimestamp + expirationTimeInSeconds;
+  const tokenExpire = 3600;
+  const privilegeExpire = 3600;
 
-  const token = RtcTokenBuilder.buildTokenWithUid(
+  const token = RtcTokenBuilder2.buildTokenWithUid(
     APP_ID,
     APP_CERTIFICATE,
     channelName,
     uid,
     RtcRole.PUBLISHER,
-    privilegeExpiredTs
+    tokenExpire,
+    privilegeExpire
   );
 
   res.json({ token, appId: APP_ID, channelName, uid });
