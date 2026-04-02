@@ -70,11 +70,20 @@ router.get("/:username", async (req, res) => {
   });
 });
 
-// Update profile bio/avatar
+// Update profile bio
 router.patch("/:userId", async (req, res) => {
   const userId = parseInt(req.params.userId);
   const { bio, avatarUrl } = req.body;
   await db.update(usersTable).set({ bio, avatarUrl } as any).where(eq(usersTable.id, userId));
+  res.json({ success: true });
+});
+
+// Upload avatar (base64)
+router.patch("/:userId/avatar", async (req, res) => {
+  const userId = parseInt(req.params.userId);
+  const { avatarUrl } = req.body;
+  if (!avatarUrl) { res.status(400).json({ error: "avatarUrl required" }); return; }
+  await db.update(usersTable).set({ avatarUrl } as any).where(eq(usersTable.id, userId));
   res.json({ success: true });
 });
 

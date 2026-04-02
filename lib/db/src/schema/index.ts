@@ -14,3 +14,6 @@ export * from "./stream_goals";
 export * from "./fan_clubs";
 export * from "./tournaments";
 export * from "./watchtime";
+export * from "./follows";
+export * from "./messages";
+export * from "./notifications";

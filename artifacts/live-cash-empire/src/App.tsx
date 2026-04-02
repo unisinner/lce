@@ -19,6 +19,7 @@ import ExplorePage from "@/pages/explore";
 import ProfilePage from "@/pages/profile";
 import ReferralsPage from "@/pages/referrals";
 import TournamentsPage from "@/pages/tournaments";
+import MessagesPage from "@/pages/messages";
 import { AuthGuard } from "@/lib/auth";
 import { Layout } from "@/components/layout";
 
@@ -69,6 +70,9 @@ function Router() {
       </Route>
       <Route path="/tournaments">
         <AuthGuard><Layout><TournamentsPage /></Layout></AuthGuard>
+      </Route>
+      <Route path="/messages">
+        <AuthGuard><Layout><MessagesPage /></Layout></AuthGuard>
       </Route>
 
       <Route component={NotFound} />

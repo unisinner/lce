@@ -1,6 +1,6 @@
 import { Router, type IRouter } from "express";
 import { db } from "@workspace/db";
-import { liveSessionsTable, usersTable } from "@workspace/db/schema";
+import { liveSessionsTable, usersTable, followsTable, notificationsTable } from "@workspace/db/schema";
 import { eq, desc } from "drizzle-orm";
 
 const router: IRouter = Router();
@@ -52,25 +52,37 @@ router.post("/go-live", async (req, res) => {
   const [existing] = await db.select().from(liveSessionsTable)
     .where(eq(liveSessionsTable.streamerId, Number(streamerId))).limit(1);
 
+  let session;
   if (existing) {
     const [updated] = await db.update(liveSessionsTable).set({
-      isLive: true,
-      channelName,
-      title,
-      startedAt: new Date(),
-      viewerCount: 0,
+      isLive: true, channelName, title, startedAt: new Date(), viewerCount: 0,
     }).where(eq(liveSessionsTable.id, existing.id)).returning();
-    res.json(updated);
+    session = updated;
   } else {
     const [created] = await db.insert(liveSessionsTable).values({
-      streamerId: Number(streamerId),
-      channelName,
-      title,
-      isLive: true,
-      viewerCount: 0,
+      streamerId: Number(streamerId), channelName, title, isLive: true, viewerCount: 0,
     } as any).returning();
-    res.json(created);
+    session = created;
   }
+
+  // Notify all followers
+  try {
+    const [streamer] = await db.select({ username: usersTable.username }).from(usersTable).where(eq(usersTable.id, Number(streamerId))).limit(1);
+    const followers = await db.select({ followerId: followsTable.followerId }).from(followsTable).where(eq(followsTable.followeeId, Number(streamerId)));
+    if (streamer && followers.length) {
+      await db.insert(notificationsTable).values(
+        followers.map(f => ({
+          userId: f.followerId,
+          type: "live",
+          title: `@${streamer.username} is LIVE! 🔴`,
+          body: title || "Live Stream",
+          link: "/live",
+        }))
+      );
+    }
+  } catch {}
+
+  res.json(session);
 });
 
 // End a live session

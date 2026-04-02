@@ -24,6 +24,9 @@ import streamGoalsRouter from "./stream_goals";
 import profileRouter from "./profile";
 import tournamentsRouter from "./tournaments";
 import watchtimeRouter from "./watchtime";
+import followsRouter from "./follows";
+import messagesRouter from "./messages";
+import notificationsRouter from "./notifications";
 
 const router: IRouter = Router();
 
@@ -52,5 +55,8 @@ router.use("/stream-goals", streamGoalsRouter);
 router.use("/profile", profileRouter);
 router.use("/tournaments", tournamentsRouter);
 router.use("/watchtime", watchtimeRouter);
+router.use("/follows", followsRouter);
+router.use("/dm", messagesRouter);
+router.use("/notifications", notificationsRouter);
 
 export default router;
