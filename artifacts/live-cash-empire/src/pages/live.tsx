@@ -207,7 +207,23 @@ export default function LiveRoom() {
       videoTrackRef.current = customVideoTrack;
       audioTrackRef.current = audioTrack;
 
-      await client.join(appId, channelName, token, userId);
+      // Try joining with the backend-generated token first. If Agora rejects it
+      // (e.g. App Certificate is disabled in the Agora console, or the stored
+      // certificate value is malformed), fall back to tokenless mode (null).
+      const tryJoin = async (useToken: string | null) => {
+        await client.join(appId, channelName, useToken, userId);
+      };
+      try {
+        await tryJoin(token);
+      } catch (joinErr: any) {
+        const msg: string = joinErr?.message ?? "";
+        if (msg.includes("invalid token") || msg.includes("CAN_NOT_GET_GATEWAY_SERVER") || msg.includes("authorized failed")) {
+          // Certificate is likely disabled in Agora console — retry without token
+          await tryJoin(null);
+        } else {
+          throw joinErr;
+        }
+      }
       await client.publish([audioTrack, customVideoTrack]);
 
       fetch("/api/explore/go-live", {
