@@ -13,7 +13,7 @@ import { useEffect, useRef, useState, useCallback } from "react";
 import {
   Gem, Video, Activity, Dice1, RotateCw, Ticket, HelpCircle,
   Radio, MessageCircle, Users, Send, Gamepad2, Gift, Target, X,
-  Sparkles, Wand2, Ban, ShieldOff
+  Sparkles, Wand2, Ban, ShieldOff, SwitchCamera
 } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import { useQueryClient } from "@tanstack/react-query";
@@ -132,44 +132,118 @@ export default function LiveRoom() {
     filterRef.current = f?.css || "none";
   }, [activeFilter]);
 
-  // Start camera preview immediately on mount
+  const [cameraError, setCameraError] = useState<string | null>(null);
+  const [facingMode, setFacingMode] = useState<"user" | "environment">("user");
+  const [cameraAttempt, setCameraAttempt] = useState(0);
+
+  // Start camera preview immediately on mount (and on retry / facing change)
   useEffect(() => {
     let cancelled = false;
+    setCameraError(null);
+
     (async () => {
-      try {
-        const stream = await navigator.mediaDevices.getUserMedia({ video: { width: 1280, height: 720, facingMode: "user" }, audio: true });
-        if (cancelled) { stream.getTracks().forEach(t => t.stop()); return; }
-        rawStreamRef.current = stream;
-        if (rawVideoRef.current) {
-          rawVideoRef.current.srcObject = stream;
-          await rawVideoRef.current.play();
-        }
-        const canvas = canvasRef.current;
-        if (!canvas) return;
-        canvas.width = 1280;
-        canvas.height = 720;
-        const ctx = canvas.getContext("2d")!;
-        const render = () => {
-          if (!rawVideoRef.current || rawVideoRef.current.readyState < 2) {
-            animFrameRef.current = requestAnimationFrame(render);
-            return;
-          }
-          ctx.filter = filterRef.current;
-          ctx.drawImage(rawVideoRef.current, 0, 0, canvas.width, canvas.height);
-          animFrameRef.current = requestAnimationFrame(render);
-        };
-        render();
-        if (!cancelled) setCameraReady(true);
-      } catch {
-        // Camera not available (e.g. headless screenshot), silent fail
+      // Pre-flight checks
+      if (typeof navigator === "undefined" || !navigator.mediaDevices?.getUserMedia) {
+        setCameraError("Your browser does not support camera access. Try Chrome or Safari.");
+        return;
       }
+      if (typeof window !== "undefined" && window.location.protocol !== "https:" && window.location.hostname !== "localhost") {
+        setCameraError("Camera requires HTTPS. Open this page over https:// to go live.");
+        return;
+      }
+
+      // Stop any existing stream before requesting a new one
+      rawStreamRef.current?.getTracks().forEach(t => t.stop());
+      rawStreamRef.current = null;
+
+      // Mobile-friendly constraints: use `ideal` so phones can downscale
+      const constraints: MediaStreamConstraints = {
+        video: {
+          width: { ideal: 1280, max: 1920 },
+          height: { ideal: 720, max: 1080 },
+          frameRate: { ideal: 30, max: 30 },
+          facingMode: { ideal: facingMode },
+        },
+        audio: {
+          echoCancellation: true,
+          noiseSuppression: true,
+          autoGainControl: true,
+        },
+      };
+
+      let stream: MediaStream;
+      try {
+        stream = await navigator.mediaDevices.getUserMedia(constraints);
+      } catch (err: any) {
+        // Retry with bare-minimum constraints (helps older Android browsers)
+        try {
+          stream = await navigator.mediaDevices.getUserMedia({ video: true, audio: true });
+        } catch (err2: any) {
+          if (cancelled) return;
+          const name = err2?.name || err?.name || "";
+          let msg = "Could not access camera.";
+          if (name === "NotAllowedError" || name === "PermissionDeniedError") {
+            msg = "Camera permission denied. Tap the lock icon in the address bar and allow camera + mic.";
+          } else if (name === "NotFoundError" || name === "DevicesNotFoundError") {
+            msg = "No camera detected on this device.";
+          } else if (name === "NotReadableError" || name === "TrackStartError") {
+            msg = "Camera is already in use by another app. Close other apps and try again.";
+          } else if (name === "OverconstrainedError" || name === "ConstraintNotSatisfiedError") {
+            msg = "Camera doesn't support the requested resolution.";
+          } else if (name === "NotSupportedError" || name === "SecurityError") {
+            msg = "Camera blocked. Make sure you are on HTTPS and using a supported browser.";
+          } else if (err2?.message) {
+            msg = `Camera error: ${err2.message}`;
+          }
+          setCameraError(msg);
+          return;
+        }
+      }
+
+      if (cancelled) { stream.getTracks().forEach(t => t.stop()); return; }
+      rawStreamRef.current = stream;
+
+      if (rawVideoRef.current) {
+        const v = rawVideoRef.current;
+        v.srcObject = stream;
+        v.muted = true;
+        v.setAttribute("playsinline", "true");
+        v.setAttribute("webkit-playsinline", "true");
+        try { await v.play(); } catch { /* iOS may need user gesture; the canvas loop still draws once metadata loads */ }
+      }
+
+      const canvas = canvasRef.current;
+      if (!canvas) return;
+
+      // Match canvas size to actual track resolution (mobile may be smaller)
+      const settings = stream.getVideoTracks()[0]?.getSettings() || {};
+      canvas.width = settings.width || 1280;
+      canvas.height = settings.height || 720;
+
+      const ctx = canvas.getContext("2d");
+      if (!ctx) {
+        setCameraError("This browser cannot draw the camera filter pipeline.");
+        return;
+      }
+      const render = () => {
+        if (!rawVideoRef.current || rawVideoRef.current.readyState < 2) {
+          animFrameRef.current = requestAnimationFrame(render);
+          return;
+        }
+        ctx.filter = filterRef.current;
+        ctx.drawImage(rawVideoRef.current, 0, 0, canvas.width, canvas.height);
+        animFrameRef.current = requestAnimationFrame(render);
+      };
+      render();
+      if (!cancelled) setCameraReady(true);
     })();
+
     return () => {
       cancelled = true;
       cancelAnimationFrame(animFrameRef.current);
       rawStreamRef.current?.getTracks().forEach(t => t.stop());
     };
-  }, []);
+  }, [facingMode, cameraAttempt]);
 
   const startStream = useCallback(async () => {
     if (!userId || !canvasRef.current) return;
@@ -493,11 +567,28 @@ export default function LiveRoom() {
           {/* Video Stage — takes ≥55% of viewport height on mobile, flex-1 on desktop */}
           <Card className="glass-panel border-primary/30 relative overflow-hidden flex flex-col"
             style={{ minHeight: "min(56vw, 340px)", flex: "1 1 0" }}>
-            <div className="absolute inset-0 bg-black z-0 flex items-center justify-center">
-              {!cameraReady && (
+            <div className="absolute inset-0 bg-black z-0 flex items-center justify-center p-4">
+              {!cameraReady && !cameraError && (
                 <div className="text-center text-muted-foreground">
-                  <Video className="w-14 h-14 mx-auto mb-3 opacity-20" />
-                  <p className="text-sm">Allow camera access to preview your feed</p>
+                  <Video className="w-14 h-14 mx-auto mb-3 opacity-20 animate-pulse" />
+                  <p className="text-sm">Requesting camera access…</p>
+                  <p className="text-xs mt-1 opacity-60">Tap "Allow" when your browser asks.</p>
+                </div>
+              )}
+              {!cameraReady && cameraError && (
+                <div className="text-center text-white max-w-sm space-y-3">
+                  <div className="w-14 h-14 mx-auto rounded-full bg-red-500/20 border border-red-500/40 flex items-center justify-center">
+                    <Video className="w-7 h-7 text-red-400" />
+                  </div>
+                  <p className="text-sm font-semibold text-red-300">Camera blocked</p>
+                  <p className="text-xs text-white/70 leading-relaxed">{cameraError}</p>
+                  <Button
+                    onClick={() => setCameraAttempt(a => a + 1)}
+                    className="bg-primary hover:bg-primary/90 text-primary-foreground text-xs h-9 px-4"
+                    data-testid="button-retry-camera"
+                  >
+                    Try Again
+                  </Button>
                 </div>
               )}
             </div>
@@ -619,6 +710,13 @@ export default function LiveRoom() {
                 className={`rounded-full px-3 border-white/20 ${showStickers ? "bg-white/10 text-white" : "text-muted-foreground hover:text-white"}`}
                 onClick={() => { setShowStickers(v => !v); setShowFilters(false); }}>
                 <Sparkles className="w-3.5 h-3.5 mr-1.5" /> Stickers
+              </Button>
+              <Button size="sm" variant="outline"
+                className="rounded-full px-3 border-white/20 text-muted-foreground hover:text-white"
+                onClick={() => { setFacingMode(m => m === "user" ? "environment" : "user"); setCameraReady(false); }}
+                title="Switch front/back camera"
+                data-testid="button-flip-camera">
+                <SwitchCamera className="w-3.5 h-3.5 mr-1.5" /> Flip
               </Button>
             </div>
           </Card>
